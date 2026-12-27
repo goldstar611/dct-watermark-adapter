@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>live run</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d;
+    --fg: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --ok: #3fb950; --bad: #f85149; --warn: #d29922;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 18px;
+           border-bottom: 1px solid var(--line); background: #010409;
+           position: sticky; top: 0; z-index: 5; }
+  h1 { font-size: 14px; margin: 0; font-weight: 600; letter-spacing: .4px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
+         display: inline-block; }
+  .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok);
+              animation: pulse 1.4s infinite; }
+  .dot.stale { background: var(--warn); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  select { background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+           border-radius: 6px; padding: 4px 8px; font: inherit; }
+  .grow { flex: 1; }
+  .muted { color: var(--muted); }
+  main { display: grid; grid-template-columns: 380px 1fr; gap: 14px; padding: 14px 18px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line);
+           border-radius: 8px; padding: 12px 14px; }
+  .panel h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase;
+              letter-spacing: 1px; color: var(--muted); font-weight: 600; }
+  .stage { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  .msg { color: var(--muted); min-height: 20px; white-space: pre-wrap; word-break: break-word; }
+  .bar { height: 8px; background: #21262d; border-radius: 4px; overflow: hidden; margin: 10px 0 12px; }
+  .bar > div { height: 100%; background: var(--accent); width: 0%; transition: width .3s; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { background: #21262d; border-radius: 999px; padding: 2px 10px; }
+  .chip.ok { color: var(--ok); } .chip.bad { color: var(--bad); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin-top: 10px; }
+  .stats .k { color: var(--muted); }
+  .notes { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
+  .notes strong { color: var(--accent); font-weight: 600; }
+  .feed { max-height: calc(100vh - 130px); overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11px;
+       text-transform: uppercase; letter-spacing: .6px; padding: 4px 8px;
+       border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  td { padding: 6px 8px; border-bottom: 1px solid #21262d; vertical-align: top; }
+  tr:hover td { background: #1c2128; }
+  .badge { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge.ok { background: rgba(63,185,80,.15); color: var(--ok); }
+  .badge.bad { background: rgba(248,81,73,.15); color: var(--bad); }
+  .badge.na { background: #21262d; color: var(--muted); }
+  .out { max-width: 520px; white-space: pre-wrap; word-break: break-word;
+         max-height: 96px; overflow: hidden; color: #c9d1d9; }
+  .out.open { max-height: none; }
+  tr { cursor: pointer; }
+  .err { color: var(--bad); white-space: pre-wrap; }
+  .empty { padding: 40px 10px; text-align: center; color: var(--muted); }
+  .ts { color: var(--muted); white-space: nowrap; font-size: 11.5px; }
+  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .gallery figure { margin: 0; }
+  .gallery img { width: 100%; border-radius: 6px; border: 1px solid var(--line); display: block; }
+  .gallery figcaption { color: var(--muted); font-size: 11px; margin-top: 3px; }
+  .tab { background: none; border: 1px solid var(--line); color: var(--muted);
+         padding: 3px 10px; border-radius: 6px; font: inherit; cursor: pointer; }
+  .tab.active { color: var(--fg); border-color: var(--accent); background: #1c2128; }
+  .corpusmain { display: block !important; }
+  .corpus-controls { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .iter-group { margin-bottom: 18px; }
+  .iter-head { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid #333; margin-bottom: 6px; }
+  .iter-title { font-weight: 700; }
+  .newbadge { background: #2f6f3e; color: #d9ffe3; font-size: 10px; padding: 1px 5px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+  .corpus-controls input, .corpus-controls select {
+    background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 8px; font: inherit; }
+  details.ex { background: var(--panel); border: 1px solid var(--line);
+               border-radius: 8px; margin-bottom: 10px; padding: 8px 12px; }
+  details.ex summary { cursor: pointer; color: var(--muted); }
+  details.ex summary b { color: var(--fg); }
+  details.ex[open] summary { margin-bottom: 8px; }
+  .ex-body { display: flex; flex-direction: column; gap: 10px; }
+  .ex-prompt, .ex-answer { white-space: pre-wrap; word-break: break-word;
+    background: #0d1117; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  .ex-label { color: var(--muted); font-size: 11px; text-transform: uppercase;
+              letter-spacing: .6px; margin-bottom: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LIVE RUN</h1>
+  <button class="tab active" id="tab-run">run</button>
+  <button class="tab" id="tab-corpus">corpus</button>
+  <a class="tab" href="/static/report.html" target="_blank" style="text-decoration:none">report</a>
+  <span id="dot" class="dot" title="liveness"></span>
+  <span id="liveness" class="muted" style="font-size:12px"></span>
+  <span class="grow"></span>
+  <span class="muted" style="font-size:12px">run</span>
+  <select id="runsel"></select>
+  <span id="updated" class="muted" style="font-size:12px"></span>
+</header>
+<main id="runView">
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    <section class="panel">
+      <h2>Status</h2>
+      <div id="stage" class="stage">&mdash;</div>
+      <div id="msg" class="msg"></div>
+      <div class="bar"><div id="barfill"></div></div>
+      <div class="chips" id="chips"></div>
+      <div class="stats" id="stats"></div>
+    </section>
+    <section class="panel">
+      <h2>Agent notes</h2>
+      <div id="notes" class="notes muted">No notes yet.</div>
+    </section>
+    <section class="panel">
+      <h2>Test images</h2>
+      <div class="gallery">
+        <figure><img src="/static/images/lenna.png" alt="lenna"><figcaption>lenna (cropped 248x248)</figcaption></figure>
+        <figure><img src="/static/images/synth-a.png" alt="synth-a"><figcaption>synth-a 128x128</figcaption></figure>
+        <figure><img src="/static/images/synth-b.png" alt="synth-b"><figcaption>synth-b 96x96</figcaption></figure>
+        <figure><img src="/static/images/synth-c.png" alt="synth-c"><figcaption>synth-c 128x160</figcaption></figure>
+      </div>
+    </section>
+  </div>
+  <section class="panel feedwrap">
+    <h2>Feed</h2>
+    <div class="feed" id="feed"></div>
+  </section>
+</main>
+<main id="corpusView" class="corpusmain" style="display:none">
+  <div class="corpus-controls">
+    <strong>Training corpus</strong>
+    <select id="corpusSplit">
+      <option value="train">train</option>
+      <option value="valid">valid</option>
+      <option value="all">all</option>
+    </select>
+    <input id="corpusSearch" placeholder="filter text..." size="32">
+    <span id="corpusCount" class="muted"></span>
+  </div>
+  <div id="corpusList"></div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let selected = null;   // null = follow newest run
+let openRows = new Set();
+let firstLoad = true;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = String(text);
+  return e;
+}
+
+function escScore(v) {
+  if (v === null || v === undefined) return "";
+  return typeof v === "number" ? v.toFixed(3) : String(v);
+}
+
+function renderNotes(md) {
+  const box = $("#notes");
+  box.innerHTML = "";
+  if (!md) { box.textContent = "No notes yet."; box.className = "notes muted"; return; }
+  box.className = "notes";
+  for (const line of md.split("\n")) {
+    if (line.startsWith("# ")) continue;
+    const m = line.match(/^\*\*(.+?)\*\*\s*-\s*(.*)$/);
+    const d = el("div");
+    if (m) {
+      d.appendChild(el("strong", "", m[1] + " "));
+      d.appendChild(document.createTextNode(m[2]));
+    } else {
+      d.textContent = line;
+    }
+    if (d.textContent.trim() !== "") box.appendChild(d);
+  }
+}
+
+function renderFeed(events) {
+  const feed = $("#feed");
+  feed.innerHTML = "";
+  if (!events.length) {
+    feed.appendChild(el("div", "empty", "No events yet. Waiting for the producer to write to runs/<id>/progress.jsonl ..."));
+    return;
+  }
+  const table = el("table");
+  const thead = el("thead");
+  const hr = el("tr");
+  for (const h of ["time", "stage", "item", "", "score", "ms", "output"]) hr.appendChild(el("th", "", h));
+  thead.appendChild(hr);
+  const tbody = el("tbody");
+  const rows = events.slice().reverse();
+  for (const e of rows) {
+    const tr = el("tr");
+    const key = (e.ts || "") + "|" + (e.item_id || "") + "|" + JSON.stringify(e).length;
+    tr.appendChild(el("td", "ts", (e.ts || "").replace("T", " ").slice(11)));
+    tr.appendChild(el("td", "", e.stage || ""));
+    tr.appendChild(el("td", "", e.item_id || ""));
+    const status = el("td");
+    if (e.error) status.appendChild(el("span", "badge bad", "ERR"));
+    else if (e.ok === true) status.appendChild(el("span", "badge ok", "ok"));
+    else if (e.ok === false) status.appendChild(el("span", "badge bad", "fail"));
+    else status.appendChild(el("span", "badge na", "run"));
+    tr.appendChild(status);
+    tr.appendChild(el("td", "", escScore(e.score)));
+    tr.appendChild(el("td", "", e.ms != null ? Math.round(e.ms) : ""));
+    const out = el("td");
+    const text = e.error ? String(e.error) : (e.output != null ? String(e.output) : "");
+    const div = el("div", "out" + (openRows.has(key) ? " open" : ""), text);
+    if (e.error) div.classList.add("err");
+    out.appendChild(div);
+    tr.appendChild(out);
+    tr.addEventListener("click", () => {
+      if (openRows.has(key)) openRows.delete(key); else openRows.add(key);
+      div.classList.toggle("open");
+    });
+    tbody.appendChild(tr);
+  }
+  table.appendChild(thead);
+  table.appendChild(tbody);
+  feed.appendChild(table);
+}
+
+let selSig = "";
+function render(state) {
+  const runs = state.runs || [];
+  const sel = $("#runsel");
+  const cur = selected && runs.some(r => r.id === selected) ? selected : (runs[0] && runs[0].id);
+  const sig = runs.map(r => r.id).join(",");
+  if (sig !== selSig) {
+    selSig = sig;
+    sel.innerHTML = "";
+    if (!runs.length) {
+      sel.appendChild(el("option", "", "no runs"));
+    } else {
+      for (const r of runs) {
+        const o = el("option", "", r.id);
+        o.value = r.id;
+        sel.appendChild(o);
+      }
+    }
+  }
+  if (document.activeElement !== sel) {
+    runs.forEach((r, i) => {
+      if (sel.options[i]) sel.options[i].textContent = `${r.id}  (${Math.round(r.age)}s ago)`;
+    });
+    if (sel.value !== (cur || "")) sel.value = cur || "";
+  }
+  const run = state.run;
+  if (!run) {
+    $("#stage").textContent = "\u2014";
+    $("#msg").textContent = "No runs found under runs/. Launch a producer using scripts/runlog.py.";
+    $("#barfill").style.width = "0%";
+    $("#chips").innerHTML = ""; $("#stats").innerHTML = "";
+    renderNotes(""); renderFeed([]);
+    $("#dot").className = "dot";
+    $("#liveness").textContent = "idle";
+    return;
+  }
+  const st = run.status || {};
+  const sum = run.summary || {};
+  $("#stage").textContent = st.stage || "running";
+  $("#msg").textContent = st.message || "";
+  const total = Number(st.total || 0);
+  const bar = total > 0 ? Math.min(100, Math.round(100 * (sum.done || 0) / total)) : null;
+  $("#barfill").style.width = bar != null ? bar + "%" : (sum.done ? "100%" : "0%");
+  const newest = state.runs[0];
+  const active = newest && newest.id === run.id && newest.age < 8;
+  const age = newest ? Math.max(1, Math.round(newest.age)) : 0;
+  $("#dot").className = "dot " + (active ? "live" : (st.stage === "done" || st.stage === "failed" ? "stale" : ""));
+  $("#liveness").textContent = active
+    ? "live"
+    : st.stage === "done" ? `finished · last write ${age}s ago`
+    : st.stage === "failed" ? `failed · last write ${age}s ago`
+    : "idle";
+  $("#updated").textContent = "updated " + new Date().toLocaleTimeString();
+  const chips = $("#chips");
+  chips.innerHTML = "";
+  chips.appendChild(el("span", "chip", `${sum.done || 0}${total ? " / " + total : ""} events`));
+  chips.appendChild(el("span", "chip ok", `${sum.passed || 0} passed`));
+  chips.appendChild(el("span", "chip bad", `${sum.failed || 0} failed`));
+  const stats = $("#stats");
+  stats.innerHTML = "";
+  const pairs = [
+    ["stage", st.stage || "\u2014"],
+    ["run", run.id],
+    ["started", st.started_at || (run.events[0] && run.events[0].ts) || "\u2014"],
+    ["status updated", st.updated_at || "\u2014"],
+  ];
+  for (const [k, v] of pairs) {
+    stats.appendChild(el("div", "k", k));
+    stats.appendChild(el("div", "", v));
+  }
+  renderNotes(run.notes);
+  renderFeed(run.events || []);
+}
+
+async function tick() {
+  try {
+    const url = "/api/state" + (selected ? "?run=" + encodeURIComponent(selected) : "");
+    const r = await fetch(url, { cache: "no-store" });
+    const state = await r.json();
+    render(state);
+  } catch (e) {
+    $("#liveness").textContent = "dashboard server unreachable";
+    $("#dot").className = "dot stale";
+  }
+}
+
+$("#runsel").addEventListener("change", e => {
+  selected = e.target.value;
+  tick();
+});
+
+let corpusData = null;
+let corpusLoading = false;
+
+async function loadCorpus(force) {
+  if (corpusData && !force) return corpusData;
+  if (corpusLoading) return corpusData;
+  corpusLoading = true;
+  try {
+    const r = await fetch("/api/corpus", { cache: "no-store" });
+    corpusData = await r.json();
+  } finally {
+    corpusLoading = false;
+  }
+  return corpusData;
+}
+
+function renderCorpus() {
+  if (!corpusData) return;
+  const list = $("#corpusList");
+  list.innerHTML = "";
+  const sel = $("#corpusSplit").value;
+  const q = $("#corpusSearch").value.trim().toLowerCase();
+  const groups = corpusData.iterations && corpusData.iterations.length
+    ? corpusData.iterations
+    : [{ label: "current data/", kind: "current", run: "", note: "", added: 0,
+         total_train: (corpusData.train || []).length,
+         total_valid: (corpusData.valid || []).length,
+         train: corpusData.train || [], valid: corpusData.valid || [] }];
+  let total = 0;
+  for (const g of groups) {
+    let items = [];
+    for (const split of ["train", "valid"]) {
+      if (sel !== "all" && sel !== split) continue;
+      (g[split] || []).forEach(ex => items.push({ ...ex, split }));
+    }
+    if (q) items = items.filter(x => (x.user + "\n" + x.assistant).toLowerCase().includes(q));
+    if (!items.length && !(g.note && !q)) continue;
+    const sec = el("section", "iter-group");
+    const head = el("div", "iter-head");
+    head.appendChild(el("span", "iter-title", g.label));
+    const meta = [];
+    if (g.run) meta.push("run " + g.run);
+    if (g.kind === "missing") {
+      meta.push("no snapshot");
+    } else {
+      meta.push(`${g.total_train} train / ${g.total_valid} valid`);
+      if (g.kind === "snapshot") meta.push(`+${g.added} new` + (g.compared_to ? ` vs ${g.compared_to}` : ""));
+      else if (g.added) meta.push(`+${g.added} pending`);
+    }
+    if (g.note) meta.push(g.note);
+    head.appendChild(el("span", "muted", " · " + meta.join(" · ")));
+    sec.appendChild(head);
+    total += items.length;
+    for (const ex of items) {
+      const d = el("details", "ex");
+      const s = el("summary");
+      if (ex.is_new) s.appendChild(el("span", "newbadge", "NEW"));
+      s.appendChild(el("b", "", `${ex.split}#${ex.i}`));
+      s.appendChild(document.createTextNode(
+        ` · prompt ${ex.user.length} ch · answer ${ex.assistant.length} ch · ` +
+        ex.user.split("\n")[0].slice(0, 120)
+      ));
+      d.appendChild(s);
+      const body = el("div", "ex-body");
+      const pw = el("div");
+      pw.appendChild(el("div", "ex-label", "prompt"));
+      const p = el("div", "ex-prompt");
+      p.textContent = ex.user;
+      pw.appendChild(p);
+      body.appendChild(pw);
+      const aw = el("div");
+      aw.appendChild(el("div", "ex-label", "assistant"));
+      const a = el("div", "ex-answer");
+      a.textContent = ex.assistant;
+      aw.appendChild(a);
+      body.appendChild(aw);
+      d.appendChild(body);
+      sec.appendChild(d);
+    }
+    list.appendChild(sec);
+  }
+  $("#corpusCount").textContent = `${total} examples`;
+  if (!total) list.appendChild(el("div", "empty", "No examples match."));
+}
+
+function showView(v) {
+  $("#runView").style.display = v === "run" ? "" : "none";
+  $("#corpusView").style.display = v === "corpus" ? "" : "none";
+  $("#tab-run").classList.toggle("active", v === "run");
+  $("#tab-corpus").classList.toggle("active", v === "corpus");
+  window.scrollTo(0, 0);
+  if (v === "corpus") loadCorpus(false).then(renderCorpus).catch(() => {});
+}
+
+$("#tab-run").addEventListener("click", () => showView("run"));
+$("#tab-corpus").addEventListener("click", () => {
+  showView("corpus");
+  loadCorpus(true).then(renderCorpus).catch(() => {});
+});
+$("#corpusSplit").addEventListener("change", renderCorpus);
+$("#corpusSearch").addEventListener("input", renderCorpus);
+
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

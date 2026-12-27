@@ -1,0 +1,25 @@
+Write a python script that hides a text message in an image.
+
+Expectations:
+- watermark must be invisible to user
+- must use a DCT (discrete cosine transform) watermark. 
+- the script should be able to extract the hidden message
+- must have input file path and output file path on command line (argparse)
+- must have customizable message on command line
+
+Do not do any research (no web_fetch no read_file tool calls etc). Only tool you may use is write_file
+Do not launch any sub-agents. No explore, no general purpose etc
+
+I want to use the script like:
+  python watermark_v6.py embed --input pic.png --output marked.png --message "hello" --key 7
+  python watermark_v6.py extract --input marked.png --key 7
+
+Couple of constraints:
+- the original image must not be modified
+- output should be an actual image like a PNG of the same dimensions
+- extract should print just the recovered message, nothing else
+- --key defaults to 0 and the same key must work for embed/extract
+- please stick to numpy, scipy and Pillow — no cv2/OpenCV, skimage, imageio, matplotlib or torch
+- no shared state between embed / extract
+- use 8x8 block DCT
+

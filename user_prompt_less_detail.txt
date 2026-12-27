@@ -1,0 +1,7 @@
+Write a Python script that hides a text message invisibly in an image using a DCT watermark and extracts it again.
+
+It should work like:
+  python watermark_v6.py embed --input pic.png --output marked.png --message "hello" --key 7
+  python watermark_v6.py extract --input marked.png --key 7
+
+Keep the input image unchanged and write the result as a real PNG. Use argparse for the input image, output image, message, and optional key. Only use write_file; do not research and do not launch sub-agents.

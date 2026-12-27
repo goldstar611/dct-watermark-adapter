@@ -1,0 +1,11 @@
+[project]
+name = "blank-adapter"
+version = "0.1.0"
+description = "CPU/RAM-only LLM adapter tooling (see 01-refusal-editor.md, 02-blank-adapter-learner.md)"
+requires-python = ">=3.11"
+dependencies = [
+    "mlx-lm",
+    "numpy>=2.4.6",
+    "pillow>=13.0.0",
+    "scipy>=1.17.1",
+]

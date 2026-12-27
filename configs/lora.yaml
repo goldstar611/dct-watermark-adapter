@@ -1,0 +1,16 @@
+name: blank-dct-lora
+lora_parameters:
+  rank: 8
+  dropout: 0.02
+  scale: 20.0
+mask_prompt: true
+num_layers: 16
+batch_size: 1
+iters: 400
+learning_rate: 1.0e-4
+max_seq_length: 1536
+steps_per_report: 10
+steps_per_eval: 50
+val_batches: -1
+save_every: 100
+seed: 42
