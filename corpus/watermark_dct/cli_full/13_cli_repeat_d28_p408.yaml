@@ -1,0 +1,21 @@
+id: watermark_dct/cli_full/repeat_d28_p408
+category: cli_full
+domain: watermark_dct
+split: train
+tags:
+- cli
+- full
+- dct
+- repetition
+- majority-vote
+origin: teacher-template
+validation: grader_cli_full
+params:
+  key: repeat_d28_p408
+  delta: 28
+  coef:
+  - 2
+  - 1
+  psnr_min: 40.8
+  seed_base: 1070
+  extra_checks: true

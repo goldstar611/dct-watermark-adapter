@@ -1,0 +1,19 @@
+id: watermark_dct/cli_full/cli_d20_p43
+category: cli_full
+domain: watermark_dct
+split: valid
+tags:
+- cli
+- full
+- dct
+- high-psnr
+origin: teacher-template
+validation: grader_cli_full
+params:
+  key: cli_d20_p43
+  delta: 20
+  coef:
+  - 2
+  - 1
+  psnr_min: 43.0
+  seed_base: 990

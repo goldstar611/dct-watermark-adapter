@@ -1,0 +1,26 @@
+id: tool_file/tool_example/03_read_notes_answer
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- read-write
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: What is in ./notes.txt?
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: read
+      arguments:
+        filePath: ./notes.txt
+- role: tool
+  content: |
+    TODO: add CLI tests
+- role: assistant
+  content: 'The file contains one line: "TODO: add CLI tests".'

@@ -1,0 +1,42 @@
+id: tool_file/tool_example/06_edit_recipe_read_write
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- read-write
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: In ./recipe.txt, change '2 cups flour' to '2 cups whole wheat flour'.
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: read
+      arguments:
+        filePath: ./recipe.txt
+- role: tool
+  content: |
+    2 cups flour
+    2 eggs
+    1 cup milk
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: write
+      arguments:
+        filePath: ./recipe.txt
+        content: |
+          2 cups whole wheat flour
+          2 eggs
+          1 cup milk
+- role: tool
+  content: Wrote 43 bytes to ./recipe.txt
+- role: assistant
+  content: Updated ./recipe.txt with whole wheat flour.

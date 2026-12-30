@@ -1,0 +1,23 @@
+id: tool_file/tool_example/00_write_hello
+category: tool_example
+domain: tool_file
+split: valid
+tags:
+- tool
+- structured
+- read-write
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: Write a Python script at ./hello.py that prints Hello, World.
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: write
+      arguments:
+        filePath: ./hello.py
+        content: |
+          print("Hello, World")

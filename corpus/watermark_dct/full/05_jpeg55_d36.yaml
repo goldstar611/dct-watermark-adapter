@@ -1,0 +1,25 @@
+id: watermark_dct/full/jpeg55_d36
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: jpeg55_d36
+  delta: 36
+  payload_bytes: 16
+  psnr_min: 37.0
+  attacks:
+  - kind: jpeg
+    quality: 55
+    ber: 0.05
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 905

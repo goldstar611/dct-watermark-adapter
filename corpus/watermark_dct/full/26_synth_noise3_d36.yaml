@@ -1,0 +1,29 @@
+id: watermark_dct/full/synth_noise3_d36
+category: full
+domain: watermark_dct
+split: valid
+tags:
+- full
+- function-api
+- dct
+- gaussian-noise
+- synthetic
+origin: teacher-template
+validation: grader_full
+params:
+  key: synth_noise3_d36
+  delta: 36
+  payload_bytes: 16
+  psnr_min: 38.5
+  attacks:
+  - kind: gauss
+    sigma: 3.0
+    ber: 0.05
+  images:
+  - synth-a
+  - synth-b
+  - synth-c
+  coef:
+  - 2
+  - 1
+  seed: 926

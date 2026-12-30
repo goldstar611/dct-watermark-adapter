@@ -1,0 +1,26 @@
+id: tool_file/tool_example/12_read_missing_file_report
+category: tool_example
+domain: tool_file
+split: valid
+tags:
+- tool
+- structured
+- read
+- error
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: Read ./notes.txt and tell me what it contains.
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: read
+      arguments:
+        filePath: ./notes.txt
+- role: tool
+  content: 'Error: file not found: ./notes.txt'
+- role: assistant
+  content: I could not read ./notes.txt because the file does not exist.

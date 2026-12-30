@@ -1,0 +1,21 @@
+id: watermark_dct/cli_full/robust_d26_p422
+category: cli_full
+domain: watermark_dct
+split: train
+tags:
+- cli
+- full
+- dct
+- mode-preserve
+- odd-dimensions
+origin: teacher-template
+validation: grader_cli_full
+params:
+  key: robust_d26_p422
+  delta: 26
+  coef:
+  - 2
+  - 1
+  psnr_min: 42.2
+  seed_base: 1040
+  extra_checks: true

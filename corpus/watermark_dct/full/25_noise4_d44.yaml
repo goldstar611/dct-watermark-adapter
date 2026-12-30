@@ -1,0 +1,27 @@
+id: watermark_dct/full/noise4_d44
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+- gaussian-noise
+- strong-attack
+origin: teacher-template
+validation: grader_full
+params:
+  key: noise4_d44
+  delta: 44
+  payload_bytes: 16
+  psnr_min: 37.0
+  attacks:
+  - kind: gauss
+    sigma: 4.0
+    ber: 0.05
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 925

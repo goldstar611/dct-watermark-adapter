@@ -1,0 +1,30 @@
+id: watermark_dct/full_2bit/2bit_synth_jpeg75_d20
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+- two-coef
+- jpeg
+- synthetic
+origin: teacher-template
+validation: grader_full
+params:
+  key: 2bit_synth_jpeg75_d20
+  delta: 20
+  payload_bytes: 16
+  psnr_min: 41.0
+  attacks:
+  - kind: jpeg
+    quality: 75
+    ber: 0.05
+  images:
+  - synth-a
+  - synth-b
+  - synth-c
+  coef:
+  - [2, 1]
+  - [3, 1]
+  seed: 932

@@ -1,0 +1,27 @@
+id: watermark_dct/full_2bit/2bit_jpeg80_d20
+category: full
+domain: watermark_dct
+split: valid
+tags:
+- full
+- function-api
+- dct
+- two-coef
+- jpeg
+origin: teacher-template
+validation: grader_full
+params:
+  key: 2bit_jpeg80_d20
+  delta: 20
+  payload_bytes: 16
+  psnr_min: 40.5
+  attacks:
+  - kind: jpeg
+    quality: 80
+    ber: 0.05
+  images:
+  - lenna
+  coef:
+  - [2, 1]
+  - [3, 1]
+  seed: 931

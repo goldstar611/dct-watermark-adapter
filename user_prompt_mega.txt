@@ -1,0 +1,55 @@
+You are writing a new standalone Python CLI program named watermark_v7.py from scratch. Complete the entire implementation correctly on the first attempt. This task is graded on exact CLI behavior, exact message round-trip, image quality, and allowed dependencies.
+
+TOOL AND OUTPUT RULES
+- Create watermark_v7.py from scratch using the write tool with the complete raw file content. Do not paste the full source code in chat.
+- Use only write/edit on watermark_v7.py. Do not use read, glob, grep, list, search, explore, task, web_fetch, or any other tool.
+- Do not inspect existing files, folders, corpus, templates, or prior implementations. Do not launch sub-agents and do not research.
+- For the initial file, call write once with the complete file; do not build it with repeated partial edits. If you must edit later, edit does not auto-indent or format: oldString must match exact file text including whitespace, and newString must include full leading indentation and complete surrounding block context. For structural changes, rewrite the whole file with write instead.
+- Code written into the file must be raw Python with no markdown fences.
+
+CLI CONTRACT
+- Use argparse with two subcommands: embed and extract. The subcommand is the first positional argument.
+- embed requires --input, --output, and --message; it also accepts optional integer --key defaulting to 0.
+- extract requires --input and accepts optional integer --key defaulting to 0. extract must NOT require --output or --message.
+- --key must be optional and default to 0 on both subcommands, not required=True.
+- embed reads the input PNG, never modifies the input file, and writes a valid PNG of the exact same width and height to --output.
+- extract runs in a separate process from embed and prints ONLY the exact recovered message to stdout with one trailing newline. No labels, no prefix like "Extracted message:", no None, no blank placeholder, no debug output.
+- On real errors, write to stderr and exit with a nonzero status. Never print errors, labels, or tracebacks to stdout during extract. Never wrap main logic in a broad except Exception block; catch only specific expected file/parse/capacity errors at the CLI boundary and let unexpected bugs surface.
+- Allowed third-party libraries: numpy, scipy, Pillow only. Do not import cv2/OpenCV, skimage, imageio, matplotlib, or torch. Never use np.fromfile on PNGs and never save .npz or .npy as the image output.
+
+IMAGE AND LUMA PIPELINE
+- Open input with Pillow and convert to RGB so RGB, RGBA, and grayscale PNGs are all accepted.
+- Get height and width with shape[:2]. Never unpack the full array shape as two values and never assume a 3-channel shape.
+- Convert RGB to weighted luma using 0.299 R + 0.587 G + 0.114 B as float64. Watermark only this 2D luma channel.
+- Preserve the original RGB image. After modifying luma, add the luma difference y_new - y equally to all three original RGB channels, then clip to 0..255, round, and cast to uint8. Do not convert the saved image to grayscale and do not rebuild RGB by scaling luma.
+- Pad luma only to the next multiple of 8 using ceiling division, so 96 remains 96 and 248 remains 248. Pad with zeros. Apply the transform to 8x8 blocks; after reconstruction crop back to the exact original height and width before saving.
+- Reshape luma into 8x8 blocks correctly: reshape to rows, 8, cols, 8, transpose axes to rows, cols, 8, 8, then flatten to a list of 8x8 blocks. Use the identical block ordering in embed and extract. Never index a non-flattened 4D array with an invalid idx//8 or idx%8 scheme.
+
+DCT AND QIM
+- Use scipy.fft dctn and idctn. Import them explicitly. numpy.fft has no 2D DCT; never call np.fft.dctn, np.fft.idctn, np.fft.dct, or np.fft.fft2.
+- Transform 2D luma blocks with axes=(-2, -1) and norm="ortho". Use idctn only for the inverse transform; both embed and extract must use dctn with the same axes and norm.
+- Use QIM with DELTA = 30 on the mid-frequency coefficient at row 2, column 1. Never use DC coefficient (0,0), never embed whole bytes per block, never add a constant to every block, and never threshold raw coefficients.
+- For embedding a bit: compute q = int(np.rint(coefficient / DELTA)); desired parity is the bit value. If int(q) & 1 differs from the bit, increment q by one; then set the coefficient to q * DELTA. Never clip q to 0..1 and never force coefficients to 0/30/60.
+- For extracting a bit: compute int(np.rint(coefficient / DELTA)) & 1.
+- Cast np.rint results to int before any bitwise operation.
+
+PAYLOAD AND REPETITION
+- Encode the message as UTF-8 bytes. Prepend a 2-byte big-endian unsigned length header. Derive capacity from actual block count: cap_bytes = number_of_blocks // 8 total payload bytes, so maximum message bytes = cap_bytes - 2. Support at least 12 bytes on 96x96, 25 bytes on 128x160, and 92 bytes on 248x248. Raise a clear error if too long.
+- Pad the header-plus-message bytes with zero bytes to exactly cap_bytes. Convert all payload bytes to bits with np.unpackbits on the uint8 byte buffer; all bits must be encoded, not one bit per source byte.
+- n_bits equals cap_bytes * 8 and must not exceed the number of blocks.
+- Build the keyed permutation with np.random.default_rng(int(key) & 0xFFFFFFFF).permutation(n_blocks). Use the identical permutation, same n_bits, and same DELTA in embed and extract.
+- For each bit index j from 0 to n_bits-1, embed that bit into EVERY block in the repetition slice order[j::n_bits].
+- Extract the matching bit for each j by majority vote over the same order[j::n_bits] slice. Do not extract a different number of bits than embed used and do not read all blocks in a different order.
+- Pack extracted bits with np.packbits, read the first two bytes as the big-endian length, reject incomplete or invalid lengths, decode exactly that many payload bytes as UTF-8, and return that string.
+- Use the same key for embed and extract; key defaults to 0 when omitted.
+
+REQUIRED ROBUSTNESS AND AVOIDED FAILURES
+- Verify variable names and scopes across the whole file. main loads img_array; every branch must call functions with the right variable; undefined names like image_array or message must never exist.
+- Ensure extract calls the actual extraction function and prints its return value. Never print args.message or None.
+- Ensure embed actually encodes the message bits with the length header; changing a DC coefficient by key % 256 is not encoding.
+- No placeholders, no simplified extraction, no TODO, no `return ""`, no `return None`, and no offer to implement a full version later.
+- Do not use broad try/except to hide NameError, TypeError, indentation errors, or other bugs.
+- Never claim success without validating syntax and behavior. After writing the file, compile it with python -m py_compile and run actual embed/extract commands from separate processes.
+- Validate with a test image: embed "test" with key 7 then extract with key 7 and confirm stdout is exactly test; also test default key; confirm output is a valid same-size PNG, input is unchanged, and PSNR is at least 37 dB.
+- If any command fails, read the traceback, fix the actual root cause, and re-run until it passes. Do not argue that indentation is correct when the compiler reports an error.
+- In your final chat response, summarize the completed file and the verified test results. Do not paste the full source code.

@@ -1,0 +1,18 @@
+id: watermark_dct/cli_full/cli_d26_p42
+category: cli_full
+domain: watermark_dct
+split: valid
+tags:
+- cli
+- full
+- dct
+origin: teacher-template
+validation: grader_cli_full
+params:
+  key: cli_d26_p42
+  delta: 26
+  coef:
+  - 2
+  - 1
+  psnr_min: 42.0
+  seed_base: 970

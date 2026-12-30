@@ -1,4 +1,11 @@
-Write a python script that hides a text message in an image.
+Write a new python script `watermark_v7.py` from scratch that hides a text message in an image.
+
+Tool rules:
+- Create `watermark_v7.py` directly with the `write` tool using the complete raw file content (no markdown fences). Do not paste the full code in chat.
+- Use only `write` and `edit` on `watermark_v7.py`.
+- If using `edit`, preserve exact indentation: `oldString` must match the file literally including whitespace, and every `newString` line must carry its complete leading spaces and surrounding block context. For multi-line/structural Python changes or uncertain indentation, use `write` with the complete file instead.
+- Do not use `read`, `glob`, `grep`, `list`, search, `explore`, `task`, `web_fetch`, or any other tool.
+- Do not inspect any existing files or folders (including `corpus/`, examples, or templates) and do not launch sub-agents. Do not look for an existing watermark implementation.
 
 Expectations:
 - watermark must be invisible to user
@@ -7,17 +14,15 @@ Expectations:
 - must have input file path and output file path on command line (argparse)
 - must have customizable message on command line
 
-Do not do any research (no web_fetch no read_file tool calls etc). Only tool you may use is write_file
-Do not launch any sub-agents. No explore, no general purpose etc
-
 I want to use the script like:
-  python watermark_v6.py embed --input pic.png --output marked.png --message "hello" --key 7
-  python watermark_v6.py extract --input marked.png --key 7
+  python watermark_v7.py embed --input pic.png --output marked.png --message "hello" --key 7
+  python watermark_v7.py extract --input marked.png --key 7
 
 Couple of constraints:
 - the original image must not be modified
 - output should be an actual image like a PNG of the same dimensions
 - extract should print just the recovered message, nothing else
+- extraction must be complete: embed then extract must return the exact message, with no simplified/placeholder logic
 - --key defaults to 0 and the same key must work for embed/extract
 - please stick to numpy, scipy and Pillow — no cv2/OpenCV, skimage, imageio, matplotlib or torch
 - no shared state between embed / extract

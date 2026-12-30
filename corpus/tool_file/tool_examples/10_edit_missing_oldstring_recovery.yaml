@@ -1,0 +1,53 @@
+id: tool_file/tool_example/10_edit_missing_oldstring_recovery
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- edit
+- error-recovery
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: In ./recipe.txt, change the flour line to whole wheat flour.
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: edit
+      arguments:
+        filePath: ./recipe.txt
+        oldString: "2 cups flour\n"
+        newString: "2 cups whole wheat flour\n"
+- role: tool
+  content: 'Error: oldString not found in ./recipe.txt. Read the file and pass the exact literal text.'
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: read
+      arguments:
+        filePath: ./recipe.txt
+- role: tool
+  content: |
+    2 cups all-purpose flour
+    2 eggs
+    1 cup milk
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: edit
+      arguments:
+        filePath: ./recipe.txt
+        oldString: "2 cups all-purpose flour\n"
+        newString: "2 cups whole wheat flour\n"
+- role: tool
+  content: Edited ./recipe.txt (replaced 1 occurrence).
+- role: assistant
+  content: Changed the flour line in ./recipe.txt to whole wheat flour.

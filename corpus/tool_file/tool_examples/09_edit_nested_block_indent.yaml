@@ -1,0 +1,28 @@
+id: tool_file/tool_example/09_edit_nested_block_indent
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- edit
+- indentation
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: In ./garden.py, inside describe_plant, change the herb branch to append 'water daily' instead of 'water weekly'. Preserve the indentation.
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: edit
+      arguments:
+        filePath: ./garden.py
+        oldString: "    elif kind == \"herb\":\n        notes.append(\"water weekly\")\n        print(\"herb added\")\n"
+        newString: "    elif kind == \"herb\":\n        notes.append(\"water daily\")\n        print(\"herb added\")\n"
+- role: tool
+  content: Edited ./garden.py (replaced 1 occurrence).
+- role: assistant
+  content: Updated the herb branch in ./garden.py to use 'water daily'.

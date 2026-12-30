@@ -1,13 +1,13 @@
 Write a self-contained Python CLI script that hides a customized UTF-8 text message in an image using an 8x8 block DCT watermark and extracts the message again.
 
 Usage:
-  python watermark_v6.py embed --input IN.png --output OUT.png --message "hello" --key 7
-  python watermark_v6.py extract --input OUT.png --key 7
+  python watermark_v7.py embed --input IN.png --output OUT.png --message "hello" --key 7
+  python watermark_v7.py extract --input OUT.png --key 7
 
 Requirements and constraints:
 - Use argparse with `embed` and `extract` subcommands. `--key` is an integer that defaults to 0; embed and extract must use the same key to work.
 - `embed` reads IN.png (RGB, RGBA, or grayscale), never modifies the original input file, and writes a valid PNG to OUT.png with the same width and height.
-- `extract` reads OUT.png in a separate process and prints exactly the recovered message to stdout and nothing else. Errors go to stderr with a nonzero exit status.
+- `extract` reads OUT.png in a separate process and prints exactly the recovered message to stdout and nothing else. Errors go to stderr with a nonzero exit status. Embed then extract must round-trip the exact UTF-8 message; no simplified/placeholder extraction or later fix-up.
 - Embed and extract share no in-memory state, so the message, length, and key handling must be encoded in or derived from the output image and CLI arguments.
 - The watermark must be invisible to users: preserve visual quality and check PSNR against the input. Target PSNR >= 39 dB when achievable, and never below 37 dB.
 - You must use an 8x8 block DCT watermark, not a spatial-domain or metadata-only trick. Transform luma with `scipy.fft.dctn`/`idctn` on 8x8 blocks using `axes=(-2, -1)` and `norm="ortho"`.
@@ -15,5 +15,6 @@ Requirements and constraints:
 - Make extraction robust to PNG uint8 rounding by using QIM-style quantization and key-permuted repetition with majority voting instead of writing whole bytes into the DC coefficient.
 - Allowed dependencies: numpy, scipy, and Pillow only. Do not import cv2/OpenCV, skimage, imageio, matplotlib, or torch.
 - Do not modify the input image and do not write `.npy`/`.npz` files as the image output.
-- Do not do any research: no web_fetch, no read_file, no web search. Do not launch sub-agents. The only tool you may use is write_file.
-- Return the complete runnable `watermark_v6.py` file, with no placeholders and no extra dependencies.
+- Create `watermark_v7.py` directly with `write` using the complete raw file content (no markdown fences). Use only `write`/`edit` on that file; do not use `read`, `glob`, `grep`, `list`, search, `explore`, `task`, or `web_fetch`. Do not inspect existing files/folders (including `corpus/` templates) and do not research or launch sub-agents.
+- If using `edit`, `oldString` must match exact file text including whitespace, and every `newString` line must include exact leading indentation and surrounding block context; edit does not auto-indent or format. For multi-line structural Python changes or uncertain indentation, use `write` with the complete file.
+- Return the complete runnable `watermark_v7.py` file, with no placeholders and no extra dependencies.

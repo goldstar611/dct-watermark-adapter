@@ -1,0 +1,23 @@
+id: watermark_dct/full/hq455_d16
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+- high-psnr
+origin: teacher-template
+validation: grader_full
+params:
+  key: hq455_d16
+  delta: 16
+  payload_bytes: 16
+  psnr_min: 45.5
+  attacks: []
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 920

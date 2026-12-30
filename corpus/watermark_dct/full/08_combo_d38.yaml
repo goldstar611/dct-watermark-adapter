@@ -1,0 +1,28 @@
+id: watermark_dct/full/combo_d38
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: combo_d38
+  delta: 38
+  payload_bytes: 16
+  psnr_min: 38.0
+  attacks:
+  - kind: jpeg
+    quality: 80
+    ber: 0.05
+  - kind: gauss
+    sigma: 2.0
+    ber: 0.05
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 908

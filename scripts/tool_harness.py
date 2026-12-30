@@ -19,7 +19,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "read",
-            "description": "Read the contents of a file from the local filesystem.",
+            "description": "Read the contents of a file from the local filesystem. Read a file before updating it with write.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -35,7 +35,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "write",
-            "description": "Write raw text to a file, overwriting it if it exists. Source code must have no markdown fences.",
+            "description": "Write raw contents to a file on the local filesystem, overwriting existing files; to edit an existing file, call read first then write the complete updated contents. Source code must have no markdown fences.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -50,7 +50,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "edit",
-            "description": "Replace an exact text block in an existing file.",
+            "description": "Replace an exact literal text block in an existing file. oldString must match exactly including whitespace; newString is inserted verbatim with no auto-indentation or formatting, so include exact leading spaces on every line and surrounding block context. For multi-line structural changes, prefer write with the complete file.",
             "parameters": {
                 "type": "object",
                 "properties": {

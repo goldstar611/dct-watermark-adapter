@@ -1,0 +1,55 @@
+id: tool_file/tool_example/11_edit_ambiguous_oldstring
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- edit
+- error-recovery
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: In ./garden.py, inside describe, change only the basil branch to notes.append("water daily").
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: edit
+      arguments:
+        filePath: ./garden.py
+        oldString: "        notes.append(\"water\")\n"
+        newString: "        notes.append(\"water daily\")\n"
+- role: tool
+  content: 'Error: oldString matches 2 locations in ./garden.py. Include more surrounding lines to make it unique or set replaceAll=true.'
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: read
+      arguments:
+        filePath: ./garden.py
+- role: tool
+  content: |
+    def describe(kind, notes):
+        if kind == "mint":
+            notes.append("water")
+        elif kind == "basil":
+            notes.append("water")
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: edit
+      arguments:
+        filePath: ./garden.py
+        oldString: "    elif kind == \"basil\":\n        notes.append(\"water\")\n"
+        newString: "    elif kind == \"basil\":\n        notes.append(\"water daily\")\n"
+- role: tool
+  content: Edited ./garden.py (replaced 1 occurrence).
+- role: assistant
+  content: Updated only the basil branch in ./garden.py to water daily.

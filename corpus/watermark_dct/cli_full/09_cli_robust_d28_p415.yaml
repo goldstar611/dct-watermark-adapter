@@ -1,0 +1,21 @@
+id: watermark_dct/cli_full/robust_d28_p415
+category: cli_full
+domain: watermark_dct
+split: valid
+tags:
+- cli
+- full
+- dct
+- mode-preserve
+- odd-dimensions
+origin: teacher-template
+validation: grader_cli_full
+params:
+  key: robust_d28_p415
+  delta: 28
+  coef:
+  - 2
+  - 1
+  psnr_min: 41.5
+  seed_base: 1030
+  extra_checks: true

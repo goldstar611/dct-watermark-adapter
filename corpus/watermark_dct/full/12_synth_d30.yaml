@@ -1,0 +1,24 @@
+id: watermark_dct/full/synth_d30
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: synth_d30
+  delta: 30
+  payload_bytes: 16
+  psnr_min: 40.0
+  attacks: []
+  images:
+  - synth-a
+  - synth-b
+  - synth-c
+  coef:
+  - 2
+  - 1
+  seed: 912

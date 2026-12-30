@@ -1,0 +1,24 @@
+id: tool_file/tool_example/05_write_todo
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- read-write
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: 'Write ./TODO.txt with two lines: buy milk and call Sam.'
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: write
+      arguments:
+        filePath: ./TODO.txt
+        content: |
+          buy milk
+          call Sam

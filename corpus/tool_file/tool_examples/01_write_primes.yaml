@@ -1,0 +1,30 @@
+id: tool_file/tool_example/01_write_primes
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- read-write
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: Write ./primes.py that prints the prime numbers up to 20.
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: write
+      arguments:
+        filePath: ./primes.py
+        content: |
+          def primes(n):
+              out = []
+              for x in range(2, n + 1):
+                  if all(x % p for p in range(2, int(x ** 0.5) + 1)):
+                      out.append(x)
+              return out
+
+          print(primes(20))

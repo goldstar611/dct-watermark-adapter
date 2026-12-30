@@ -1,0 +1,22 @@
+id: watermark_dct/full/n32_d32
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: n32_d32
+  delta: 32
+  payload_bytes: 32
+  psnr_min: 39.5
+  attacks: []
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 911

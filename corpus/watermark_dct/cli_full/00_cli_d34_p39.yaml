@@ -1,0 +1,18 @@
+id: watermark_dct/cli_full/cli_d34_p39
+category: cli_full
+domain: watermark_dct
+split: train
+tags:
+- cli
+- full
+- dct
+origin: teacher-template
+validation: grader_cli_full
+params:
+  key: cli_d34_p39
+  delta: 34
+  coef:
+  - 2
+  - 1
+  psnr_min: 39.0
+  seed_base: 950

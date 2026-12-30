@@ -65,9 +65,10 @@ python watermark.py extract --input OUT.png [--key INT]
    `FULL`/`CLI_FULL` complete modules, `SKILLS`/`CLI_SKILLS` snippets, `DEBUGS`/`CLI_DEBUGS`
    broken-code + fix, `RULES`/`CLI_RULES` checklists. Full modules are validated by the
    real grader at build time; rebuild with `uv run python scripts/build_corpus.py` →
-   `data/train.jsonl` + `data/valid.jsonl`. Prefer fenced ```python answers everywhere
-   (user flagged prose-only rule answers train#27/28 as inconsistent); keep every answer
-   self-contained and in the same format.
+   `data/train.jsonl` + `data/valid.jsonl`. Prefer fenced ```python answers for code
+   answers (user flagged prose-only rule answers train#27/28 as inconsistent); tool-use
+   rule answers use prose/raw JSON args (no fenced pseudo tool calls), and every answer
+   stays self-contained and consistent.
 3. Each iteration trains a fresh adapter from the vanilla base on the **full accumulated
    corpus** (never fine-tune the previous adapter): `train_lora.py` snapshots
    `data/*.jsonl` + config into `runs/<train-run>/corpus/` and records `adapter`+`corpus`
@@ -83,22 +84,71 @@ python watermark.py extract --input OUT.png [--key INT]
    dashboard updates after each training iteration.
 8. User explicitly asked to keep the old report and annotate scope; don't drop earlier runs.
 
+## Corpus optimization / maintenance guidance
+
+- Corpus source is the file tree under `corpus/` (do not edit `scripts/build_corpus.py` for
+  content and never hand-edit `data/*.jsonl`). `corpus/manifest.yaml` fixes deterministic
+  section/item order; each example carries YAML metadata (`id`, `category`, `domain`,
+  `split`, `tags`, `origin`, `validation`) as Markdown frontmatter for prompt/answer pairs
+  or YAML for generated module params and structured tool messages. Raw `.py` templates
+  live in `corpus/watermark_dct/templates/`; tool schemas in `corpus/tool_file/schemas.yaml`
+  (shared schemas allowed). Keep non-DCT/tool examples in their unrelated domain; the build
+  lints `tool_file` items for watermark/DCT/image terms.
+- Rebuild with `uv run python scripts/build_corpus.py` (ensure `/tmp/lenna.png` exists):
+  it loads/validates the manifest, runs real grader validation for full/CLI-full/CLI-short
+  templates, checks stable IDs, train/valid overlap, duplicates and domain lint, renders
+  dynamic teacher prompts/code from `scripts/corpus_generators.py`, and writes
+  `data/train.jsonl`/`data/valid.jsonl` in manifest order. Add new examples by creating
+  item files and listing them in `manifest.yaml`.
+- Keep examples atomic: one independent root cause per DEBUG/SKILL/RULE prompt. Split
+  bundled failures (e.g. float-bitwise, payload padding, and bit-count mismatch) into
+  focused prompts; keep only a small number of holistic full-script repair examples for
+  integration. Group symptoms only when they share one cause, and avoid duplicate prompts
+  unless they intentionally cover different validated modules/attacks hidden by the prompt.
+- Domain separation: all non-DCT/non-watermark teaching (tool calls, read/write/edit
+  workflows, ordinary Python/file skills, rules) must use an unrelated domain such as
+  TODO, recipes, garden, notes, or primes. Never use watermarking, DCT, or image terms in
+  tool-use examples.
+- Validate every cue: quoted tracebacks/errors must actually reproduce; derive `n_blocks`
+  and capacity from image shape rather than hardcoding `961` or fixed byte counts; keep
+  PSNR/DELTA tables/formulas consistent with reference measurements; use correct APIs
+  (`from scipy.fft import dctn, idctn`, `axes=(-2,-1)`, `norm="ortho"`, `np.rint` cast to
+  `int` before bitwise ops); explain capacity-derived padding, matching `n_bits`, keyed
+  `order[j::n_bits]` repetition, majority vote, true QIM parity (`coef=q*DELTA`, never
+  clip `q` to 0/1), UTF-8 length headers, and luma residual reconstruction.
+- Tool-use data: use structured assistant `tool_calls` with raw JSON args/empty content,
+  no markdown fences in file content, no fenced pseudo tool calls in rule answers, and no
+  old names (`read_file`/`write_file`). User prompt files allow opencode `read`, `write`,
+  and `edit`; corpus examples train `read`/`write` and literal-whitespace `edit` (exact
+  `oldString`/`newString` with full leading indentation and block context; prefer `write`
+  for multi-line structural changes).
+- After each edit: rebuild, validate full modules through the real grader, check JSONL
+  parse/missing-answer/no train-valid overlap, counts/hashes, and max tokens <=1470
+  (hard limit 1536); update `AGENTS.md`, `HANDOFF.md`, and `03-iterations.md`. Do not
+  start training/eval without user approval or while `mlx_lm.server` is active.
+
 ## Layout
 
-- `data/train.jsonl`, `data/valid.jsonl` — current corpus (v3: 44 train / 9 valid, max 1470
-  tokens)
+- `data/train.jsonl`, `data/valid.jsonl` — current working corpus v10 (125 train / 16
+  valid, max 1470 tokens, train sha `ecb56dd4730ac70a`, valid sha `66a95ac7ba47e093`;
+  iter8 trained on v8 snapshot in `runs/20261229-155950/corpus/`)
 - `eval/tasks.py` — `TASKS` (base), `VARIANTS`, `CLI_TASKS`, `EXTENDED_TASKS` (cli longer-message), `SUITES`, `SUITE_INFO`, prompts
 - `eval/harness.py` — `grade_task` (function API), `grade_cli_task` (CLI), PSNR/BER, images
 - `eval/worker.py` — isolated subprocess runner for function API
 - `eval/cli_runner.py` — blocked-import runner for CLI candidates
-- `scripts/build_corpus.py` — corpus source + teacher templates + build-time validation
+- `corpus/` — file-based corpus source: `manifest.yaml`, `watermark_dct/` (raw `.py`
+  templates, full/cli_full/cli_short YAML params, Markdown skill/debug/rule pairs) and
+  `tool_file/` (YAML tool schemas/examples + Markdown rules)
+- `scripts/build_corpus.py` — load manifest, validate schema/IDs/splits/duplicates/domain
+  lint, run real grader validation, write deterministic JSONL
+- `scripts/corpus_generators.py` — dynamic teacher prompt/code generation + grader helpers
 - `scripts/train_lora.py`, `configs/lora.yaml` — QLoRA training wrapper (parses TrainUI rows)
 - `scripts/run_eval.py` — eval runner (`--suite base|variants|cli`, `--adapter-path`,
   `--tag`, `--only`, `--candidate`, `--max-tokens 4096`)
 - `scripts/runlog.py`, `scripts/dashboard.py`, `scripts/make_report.py`
 - `static/dashboard.html`, `static/report.html`
-- `runs/<run-id>/` live state, `corpus/` snapshots, `tasks/` candidates, `work/` grader files
-  (git-ignored); `logs/` background logs (git-ignored)
+- `runs/<run-id>/` live state, its `corpus/` snapshots, `tasks/` candidates, `work/` grader
+  files (git-ignored); `logs/` background logs (git-ignored)
 - `lora/`, `models/` (git-ignored)
 
 ## Environment
@@ -109,6 +159,13 @@ python -m mlx_lm.lora ...                 # wrapped by scripts/train_lora.py
 # dashboard
 nohup uv run python scripts/dashboard.py --port 8765 > logs/dashboard.log 2>&1 &
 # restart dashboard after editing scripts/dashboard.py (static/*.html needs no restart)
+# OpenAI-compatible server (known-good full-precision KV; see README)
+# 4G budget covers stored+active; ~29k-token prompts (~4.2G) need ~9-10G or compaction
+nohup uv run mlx_lm.server --model ./models/Qwen3-4B-Instruct-2507-4bit \
+  --adapter-path lora/iter7 --host 127.0.0.1 --port 8080 \
+  --prompt-cache-size 4 --prompt-cache-bytes 4G \
+  --prompt-concurrency 1 --decode-concurrency 1 --prefill-step-size 512 \
+  > logs/server-iter7.log 2>&1 &
 # train (fresh adapter, detached)
 nohup uv run python scripts/train_lora.py --tag iter3 --iters 528 \
   --adapter-path lora/iter3 > logs/train-iter3.log 2>&1 &
@@ -159,10 +216,71 @@ uv run python scripts/make_report.py
   DELTA-selection skill Q&A.
 - iter6 (720 iters, 2522 s, corpus v6, adapter `lora/iter6`, run `runs/20261226-155436`):
   base 8/8 (`163642`), variants 13/13 (`163912`), cli 6/6 (`164313`), extended 1/1
-  (`164618`) = **28/28**. Report regenerated. Next: manual opencode/harness prompt and
-  tool test; then prepare the next corpus from real failures (v7 redo requested later).
-- Note: mlx_lm.server + opencode tool calls currently put markdown fences into file content
-  (adapter learned fenced chat answers; corpus has no tool-call examples). User requested
-  this for the NEXT training iteration: add read/write tool + tool calling examples to
-  corpus v4 (plus iter3 PSNR-margin regression fixes). See `03-iterations.md` for the plan
-  and the full per-iteration log.
+  (`164618`) = **28/28**. Report regenerated.
+- Corpus v7 (67/10): added `CLI_DEBUGS[7]` from real iter6 manual failure
+  (`h, w = image_array.shape` on RGB `(H, W, 3)` -> `ValueError: too many values to
+  unpack`), `CLI_DEBUGS[8]` from the follow-up LLM fix that claimed success but edited the
+  wrong function without indentation (`IndentationError`), `CLI_DEBUGS[9]` from a partial
+  scipy DCT fix that forgot the `fft` import (`NameError`) and left extract inconsistent,
+  and `CLI_DEBUGS[10]` for variant-hunting the same bug repeated in another function,
+  plus corresponding requirements in `CLI_RULES`. Tool teaching uses actual `read`/`write`
+  names only; edit workflows are taught as read + write with recipe/garden-domain
+  examples, and prompt files use `read`/`write`.
+- iter7 (804 iters, 2810 s, corpus v7, adapter `lora/iter7`, run `runs/20261229-123229`):
+  base 8/8 (`133606`), variants 13/13 (`133839`), cli 6/6 (`134246`), extended 1/1
+  (`134556`) = **28/28**. Report regenerated for 28 runs; dashboard renders tool-call
+  examples. See `03-iterations.md` for the full per-iteration log.
+- iter8 (1104 iters, 3812 s, corpus v8, adapter `lora/iter8`, run `runs/20261229-155950`):
+  base 7/8 (`171432`), variants 12/13 (`171704`), cli 6/6 (`172108`), extended 1/1
+  (`172415`) = **26/28**. Failures were PSNR margins only at DELTA=30:
+  `dct-clean-quality` PSNR 40.64 < 42, `var-24b-quality` PSNR 40.89 < 41 (both exact).
+  Report regenerated for 32 runs through iter8.
+- Working corpus v9 (**108/14**, train sha `f47618dbf01bfc4b`, valid sha
+  `90f0b6f07f8ba899`): expanded after iter8 with 8 full modules, new 2-bit/2-coef template
+  + 3 modules, 3 CLI full, 4 skills, 2 rules; all full/CLI modules pass real grader; max
+  token 1470. Superseded by v10 before training.
+- Working corpus v10 (**125/16**, train sha `ecb56dd4730ac70a`, valid sha
+  `66a95ac7ba47e093`): audit `04-corpus-audit.md` additions — new `full_capacity` template
+  (2 full modules with explicit `N_BITS > n_blocks` guard), new `cli_full_robust` template
+  (5 CLI full modules preserving mode/dimensions, cropping odd sizes, rejecting
+  `--output == --input`; build also validates them on grayscale/RGBA/odd-size PNGs), new
+  `cli_full_repeat` template (2 CLI modules with length header + message repetition and
+  majority vote over remaining blocks), 4 unrelated-domain tool-error examples
+  (`tool_examples/10-13`: missing/ambiguous oldString, missing read, read→write→verify),
+  and 5 CLI debugs (`cli_debugs/30-34`: UTF-8 byte vs char header, escaped quotes/newlines,
+  same input/output path, silent over-capacity truncation, corrupt header/wrong key) with
+  `CLI_RULES` diagnostics #21-#26. Mode-preservation guidance updated in `cli_skills/03`,
+  `skills/17`, `cli_rules/00`; all full/CLI modules pass real grader; max token 1470.
+  Next fresh iter10 = 125 × 12 = 1500 iters. Added `CLI_DEBUGS[35]` for
+  `TypeError: only 0-dimensional arrays...` from `int(dct_block[0,0])` on RGB `(8,8,3)`
+  blocks; fix 2D luma before DCT, don't remove `int(message_bytes[0])`; diagnostic #27.
+  Shortened diagnostics #10/#24-#27 to keep max token 1470.
+- Corpus v8 (trained, 92/10, train sha `5e04ab4734e7e897`, valid sha
+  `6aacd698f37eab00`): iter7 manual failures curated and then optimized by a sub-agent audit.
+  Failures: `CLI_DEBUGS[13]` `np.fft.dctn` AttributeError; `[14]` constant `[1,1]` +
+  threshold garbage extraction; silent exit-0 blank/NUL and order/QIM/float-bitwise issues
+  split into atomic items `[15-23]`; corresponding `CLI_RULES` diagnostics. Audit also fixed
+  `DEBUGS[0]`/`DEBUGS[3]` prompt accuracy, consistent PSNR/DELTA tables in skills/rules,
+  rewrote `CLI_DEBUGS[12]` capacity/QIM guidance, split bundled debugs (old 9→3, 13→4,
+  14→2, 15→3), and cleaned `TOOL_RULES[0]`. Tool teaching uses unrelated domains only. Added `CLI_DEBUGS[24]` for
+  argparse `--key` wrongly `required=True` (must default 0 on both subcommands) and
+  `CLI_DEBUGS[25]` for RGB `(H,W,3)` `fft2` block making `dct_block[0,0] > 1` an ambiguous
+  array truth error (use 2D luma + scipy DCT QIM); `CLI_RULES` diagnostics #15/#16. Added
+  `CLI_DEBUGS[26]` for wrong global argparse/mode/required `--output` (use subparsers)
+  and `[27]` for extract printing `None` (never called extract; main printed
+  `args.message`); diagnostics #17/#18. Added rule/prompt requirement: no “simplified”
+  extraction/placeholder success claims; embed→extract must round-trip exact message. Added
+  `CLI_DEBUGS[28]` for `image_array` undefined in `__main__` (`img_array` defined) and
+  `[29]` for broad `except Exception` swallowing NameError onto stdout with exit 0;
+  diagnostics #19/#20. Added `tool_file` rule `02_verify_edits_before_claiming` (generic
+  compile/IndentationError: trust traceback, re-read context, fix, verify before claiming
+  success) and strengthened `CLI_RULES` diagnostic #8 against insisting indentation is
+  correct without checking. Added `edit` tool schema + two unrelated-domain structured edit examples
+  (`08_edit_recipe_word`, `09_edit_nested_block_indent` preserving 4/8-space nesting), plus
+  `tool_rules/03_edit_preserves_whitespace` (exact literal oldString/newString, no auto-indent,
+  include full block, prefer write for structural changes); user prompts have edit guard.
+  Added unrelated-domain rule `tool_rules/04_when_to_use_try_except`: catch only specific
+  expected I/O/parse errors at boundaries; never wrap main logic in broad `except Exception`
+  (hides NameErrors/bugs), always stderr + nonzero on error. Added generic unrelated-domain rule
+  `tool_rules/05_no_placeholder_returns` forbidding placeholder `return ""` stubs instead
+  of implementing the function; no watermark/DCT terms in that rule.

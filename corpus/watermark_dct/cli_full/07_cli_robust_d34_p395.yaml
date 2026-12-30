@@ -1,0 +1,21 @@
+id: watermark_dct/cli_full/robust_d34_p395
+category: cli_full
+domain: watermark_dct
+split: train
+tags:
+- cli
+- full
+- dct
+- mode-preserve
+- odd-dimensions
+origin: teacher-template
+validation: grader_cli_full
+params:
+  key: robust_d34_p395
+  delta: 34
+  coef:
+  - 2
+  - 1
+  psnr_min: 39.5
+  seed_base: 1010
+  extra_checks: true

@@ -1,0 +1,25 @@
+id: watermark_dct/full/jpeg85_d30
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: jpeg85_d30
+  delta: 30
+  payload_bytes: 16
+  psnr_min: 40.0
+  attacks:
+  - kind: jpeg
+    quality: 85
+    ber: 0.02
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 903

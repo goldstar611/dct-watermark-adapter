@@ -194,3 +194,213 @@ Plan:
   - total **28/28**. Report regenerated.
 - Next: manual opencode/harness prompt and tool test; then prepare the next corpus (v7
   redo planned later).
+
+
+## Iter 7 — corpus v7 redo
+
+- Started from the v6 snapshot (60/10) after the previous v7 attempt was discarded.
+- Real iter6 manual failure on `static/images/synth-a.png`: `watermark_v6.py embed`
+  crashed at `h, w = image_array.shape` with `ValueError: too many values to unpack
+  (expected 2)` because RGB `np.array(img)` is `(H, W, 3)`.
+- Curated into `CLI_DEBUGS[7]` (question includes exact traceback; answer uses
+  `shape[:2]`, luma residual, 8x8 blocks, RGB save) and added RGB/RGBA/grayscale +
+  unpack-error guidance to `CLI_RULES`.
+- Follow-up fresh-context LLM edit claimed it fixed `h, w = image_array.shape`, but the
+  diff replaced a line inside `extract_watermark`'s `else` branch without indentation:
+  `IndentationError: expected an indented block after 'else' statement` (line 58/59),
+  leaving the embed crash untouched. Curated into `CLI_DEBUGS[8]` and added an
+  IndentationError-after-edit diagnostic to `CLI_RULES`.
+- Another LLM fix replaced `np.fft.dct` with `fft.dctn`/`fft.idctn` without importing
+  `scipy.fft` (`NameError: name 'fft' is not defined`), left extract on `np.fft.dct` and
+  the 2D shape check, and used RGB channel mean while writing gray back to all channels.
+  Curated into `CLI_DEBUGS[9]` and added a missing-`fft`-import diagnostic to `CLI_RULES`.
+- Tool teaching updated: `read`/`write` are the only tool names (all prompt files and
+  schemas use them); edit workflows are expanded to read + write via a new rule and two
+  recipe/garden-domain multi-turn examples; schema descriptions reinforce it.
+- Added variant-hunt training (`CLI_DEBUGS[10]` + `CLI_RULES` + tool rule): when a bug
+  pattern is found, search the whole file and fix every identical occurrence (example:
+  `line.split(",")` unpack bug repeated in `parse_user` and `parse_item`), then rerun the
+  affected paths; do not stop after the first match.
+- Trained corpus v7: **67 train / 10 valid**, max token 1470 (train sha
+  `4a6652063ff88c69`, valid sha `7874fe88a45142f0`).
+- Train: adapter `lora/iter7`, 804 iters (12 x 67), run `runs/20261229-123229`, 2810 s;
+  final val loss 0.798. Snapshot `runs/20261229-123229/corpus/`.
+- Eval:
+  - base `runs/20261229-133606`: **8/8**
+  - variants `runs/20261229-133839`: **13/13**
+  - cli `runs/20261229-134246`: **6/6**
+  - extended `runs/20261229-134556`: **1/1**
+  - total **28/28**. Report regenerated (28 runs through iter7).
+- Dashboard bug fixed while reviewing v7 lines 63/64: corpus rows now render structured
+  `tool_calls` and `tool` results instead of only empty `content`.
+- Next: manual iter7 tests (`read`/`write` tool harness + prompt variants), curate v8
+  failures, then train fresh `lora/iter8` after user approval.
+
+
+## Iter 8 — corpus v8 (in progress)
+
+- Post-iter7 cleanup: removed fenced pseudo tool-call blocks from `TOOL_RULES[0]`/`[1]`;
+  rule answers now show raw JSON arguments without markdown fences (consistent with the
+  rule that `write` content must be raw file text). Structured tool-call examples lines
+  59-65 are unchanged.
+- Scanned tool-usage prompts after the `TOOL_RULES` cleanup: fixed all three
+  `user_prompt*.txt` files to allow opencode's `read`, `write`, and `edit` tools
+  consistently (removed contradictory "no read tool calls"/"only write" wording) and
+  aligned `scripts/tool_harness.py` schema descriptions (default remains
+  `--tools read,write,edit`). At that audit point tool-call examples trained `read`/`write`
+  only; `edit` training was added later (see below).
+- Removed “read a file before changing it” and read-before-edit instructions from all
+  three `user_prompt*.txt` files. After iter7 used `glob`, `read` of a corpus template,
+  and an `explore` task, prompts were tightened to create `watermark_v7.py` from scratch
+  with `write`/`edit` only; explicitly forbid `read`, `glob`, `grep`, `list`, search,
+  `explore`, `task`, `web_fetch`, inspecting existing files/`corpus/` templates, and
+  sub-agents.
+- Iter7 manual test on new `/tmp/watermark_v7.py` failed on embed with:
+  `AttributeError: module 'numpy.fft' has no attribute 'dctn'` (script imports only
+  `numpy` and `PIL.Image`, then calls `np.fft.dctn`/`np.fft.idctn`; numpy has no DCT).
+  Curated into `CLI_DEBUGS[11]` (use `from scipy.fft import dctn, idctn`, luma 8x8
+  blocks, same `axes=(-2,-1)`/`norm="ortho"` forward/inverse, both functions) and added
+  DCT-API checklist + diagnostic #10 to `CLI_RULES`. Script also still lacks real bit
+  embedding/length framing/key/QIM and assumes 3 image channels; future debugging to
+  verify after API fix.
+- Next manual iteration: the LLM printed code instead of calling `write`; saved as
+  `/tmp/watermark_7_1.py`, embed succeeds but extract prints garbage
+  (`;¾j)Ã÷ xeÝ°<ÉÚ½µ8üOÅC2UA5Î`). Cause: adds `+1.0` to coefficient `[1,1]` for every
+  block (`if binary_message` is always true) and extracts with `> 1.0`; no UTF-8 length
+  framing, QIM, key, or repetition, and it converts output to grayscale. Curated into
+  `CLI_DEBUGS[12]` and `CLI_RULES` diagnostic #11.
+- Next `/tmp/watermark_v8.py` attempt exited 0 but extract printed blank/NUL and PSNR
+  collapsed to ~8 dB: encoded only `payload[i] & 1` per byte, treated 0/1 bits as bytes,
+  used wrong `idx//8` block indexing, added ±30 without QIM, and rebuilt RGB by scaling
+  luma. Curated into `CLI_DEBUGS[13]` + `CLI_RULES` diagnostic #12.
+- Latest `/tmp/watermark_v8.py` rewrite: extract raised `UnicodeDecodeError` at header
+  decode and output PSNR was ~11.8 dB. Embed indexed `block_idx = idx` ignoring `order`,
+  while extract iterated all blocks in keyed `order`; QIM clipped `q` to 0..1 and inverted
+  parity (`(q+1)*30 if bit==0 else q*30`), forcing coefficient `(2,1)` to 0/30/60 and
+  wrecking luma while preserving chroma. Curated into `CLI_DEBUGS[14]` + `CLI_RULES`
+  diagnostic #13 (same `cap_bytes`/`n_bits`/`order[j::n_bits]`, true QIM parity with
+  `coef=q*DELTA`, no clipping).
+- Next revision hit `TypeError: ufunc 'bitwise_and' not supported` at `(q & 1)` because
+  `np.rint` returns float64; also padded payload to `(n_blocks//8)-2` instead of
+  `cap_bytes=n_blocks//8`, embedded one `order[j]` block per bit, and extracted only
+  `n_blocks//8-2` blocks. Curated into `CLI_DEBUGS[15]` + `CLI_RULES` diagnostic #14.
+- Sub-agent audit/optimization of all training data: fixed `DEBUGS[0]`/`DEBUGS[3]` prompt
+  accuracy (derive `n_blocks` from image shape, no hardcoded 961); corrected function-API
+  PSNR/DELTA tables in `SKILLS[10]`, `SKILLS[13]`, `RULES[3]`, `DEBUGS[4]`; updated
+  `RULES[1]` to `np.rint`; fixed `CLI_RULES[0]` indentation; rewrote `CLI_DEBUGS[12]`
+  capacity/n_bits/QIM guidance; split bundled debugs (old 9→3, 13→4, 14→2, 15→3, now
+  `CLI_DEBUGS` has 24 entries, old indices 10→12, 11→13, 12→14, 13→15-18, 14→19-20,
+  15→21-23); cleaned `TOOL_RULES[0]` pseudo `<tool_call>`. Tool examples/rules confirmed
+  unrelated domain with structured `tool_calls`; no malformed/missing answers or
+  train/valid overlap. All FULL/CLI_FULL/CLI_SHORT modules passed build-time grader.
+- Iter7 LLM script `/tmp/test/watermark_v7.py`: `extract` without `--key` failed because
+  argparse declared `--key` `required=True` (both subparsers); contract requires optional
+  default 0. Curated into `CLI_DEBUGS[24]` + `CLI_RULES` diagnostic #15.
+- With `--key 7`, extraction raised `ValueError: truth value of an array with more than
+  one element is ambiguous` at `if dct_block[0,0].real > 1`: RGB blocks are `(8,8,3)`,
+  `np.fft.fft2(block)` leaves 3 channels in `dct_block[0,0]`, and the script used FFT/DC
+  threshold instead of 2D luma scipy DCT + QIM. Curated into `CLI_DEBUGS[25]` +
+  `CLI_RULES` diagnostic #16.
+- Next `/tmp` watermark_v7.py rewrite output: wrong argparse shape (`mode` positional +
+  global required `--output` ⇒ `required: mode` and extract demands `--output`), then
+  extract printed `None` because main did `print(args.message)` and never called extraction;
+  model also claimed constraints met while admitting simplified extraction. Curated into
+  `CLI_DEBUGS[26]`/`[27]`, `CLI_RULES` diagnostics #17/#18, and checklist/prompt rule that
+  extraction must be complete and verified (no placeholders).
+- Next `watermark_v7.py` edit: current indentation compiles (`py_compile` passes) but extract
+  reports `Error extracting message: name 'image_array' is not defined` because main
+  defines `img_array`; broad `except Exception` catches the NameError, prints to stdout,
+  and exits 0. Curated into `CLI_DEBUGS[28]` (consistent variable scope) and `[29]`
+  (don't mask errors; stderr + nonzero); `CLI_RULES` diagnostics #19/#20.
+- LLM insisted indentation was correct after a reported edit IndentationError. Added
+  generic unrelated-domain tool rule `tool_file/tool_rules/02_verify_edits_before_claiming`
+  (trust traceback, re-read context/whitespace, fix, compile/run, verify before claiming)
+  and strengthened `CLI_RULES` diagnostic #8; no DCT/image terms in tool-domain rule.
+- Added edit-tool training after repeated unindented edits: `edit` schema documents literal
+  oldString/newString replacement with no auto-indentation/formatting; structured
+  unrelated-domain examples 08/09 show simple line edit and nested Python block (4-space
+  `elif`, 8-space body); `tool_rules/03_edit_preserves_whitespace` teaches tool behavior
+  and prefers full `write` for structural changes; user prompts gained edit guard.
+- Added unrelated-domain `tool_file/tool_rules/04_when_to_use_try_except.md`: catch only
+  specific expected file/JSON/unicode/validation errors at boundaries; never broad
+  `except Exception` around main logic (masks NameErrors/bugs); errors to stderr + nonzero,
+  stdout only result.
+- LLM "fixed" undefined `return message` by changing it to `return ""`; extract exits 0
+  and prints a blank line. Initially added watermark-specific `CLI_DEBUGS[30]`; corrected
+  per user: removed it and added generic unrelated-domain
+  `tool_file/tool_rules/05_no_placeholder_returns.md` (placeholder return is not an
+  implementation; implement actual behavior and verify expected output; no DCT/watermark
+  terms). Stopped/removed partial iter8 runs `20261229-155617`/`20261229-155831` and
+  `lora/iter8`.
+- Train: adapter `lora/iter8`, 1104 iters (12 x 92), run `runs/20261229-155950`, 3812 s;
+  final val loss 0.803. Snapshot `runs/20261229-155950/corpus/` hashes
+  `5e04ab4734e7e897`/`6aacd698f37eab00` (v8 92/10).
+- Eval iter8:
+  - base `runs/20261229-171432`: **7/8** — `dct-clean-quality` PSNR 40.64 < 42 (exact
+    extraction; candidate used DELTA=30)
+  - variants `runs/20261229-171704`: **12/13** — `var-24b-quality` PSNR 40.89 < 41
+    (exact extraction; candidate used DELTA=30)
+  - cli `runs/20261229-172108`: **6/6**
+  - extended `runs/20261229-172415`: **1/1**
+  - total **26/28** (iter7 remains best 28/28). Report regenerated for 32 runs through iter8.
+
+
+## Iter 9 — corpus v9 (working, not trained)
+
+- Sub-agent diversified corpus source: 20 new items = 8 full modules (high-PSNR DELTA
+  16, coef (1,2)/(3,1), JPEG q70/q80, sigma 3-5), new `full_module_2bit.py` template + 3
+  validated 2-bit/2-coef modules, 3 CLI full (DELTA 20/38, coef (1,2)), 4 skills
+  (crop-to-multiple-of-8, length guard, deterministic keyed order, 2D grayscale luma),
+  2 rules (PSNR/DELTA tuning, embed/extract symmetry). Skipped salt-and-pepper/median
+  (unsupported by grader) and 224x224/grayscale full modules (fixed grader image set;
+  skills cover); measured DELTA >40 with PSNR >=42 not achievable with QIM scheme.
+- Built with real grader: **108 train / 14 valid**, max token 1470 (train sha
+  `f47618dbf01bfc4b`, valid sha `90f0b6f07f8ba899`); all FULL/FULL_2BIT/CLI_FULL/
+  CLI_SHORT modules pass. No iter9 training/eval yet; next 108 × 12 = 1296 iters.
+## Iter 10 — corpus v10 (working, not trained)
+
+- Audit-driven additions from `04-corpus-audit.md` (pre-checks: skills/14+15+17 already
+  taught crop/N_BITS guard/length guard and 2D grayscale luma as prose; `grade_cli_task` /
+  `CLI_TASKS` / `EXTENDED_TASKS` never feed grayscale/RGBA/odd-size images, so item 1 is a
+  contract-gap filler validated by extra build-time CLI checks; no existing CLI full/short
+  or debug covered UTF-8 char-vs-byte headers, quoted/newline stdout, `--output ==
+  --input`, silent over-capacity truncation, or corrupt-header/wrong-key validation;
+  manifest 122 vs audit 102 was stale v8 snapshot 92/10 vs v9 manifest 108/14, current
+  working data already matched 122).
+- Added `corpus/watermark_dct/templates/cli_module_robust.py` + 5 CLI full items
+  (`cli_full/07-11`, section `cli_full_robust`): preserve L/RGB/RGBA mode and dimensions,
+  crop blocks to multiples of 8 and paste luma back, reject `--output == --input`, same
+  2-byte header/capacity, numpy/scipy/Pillow only, subcommands with `--key` default 0.
+  Items: DELTA 34/30/28/26/24, PSNR 39.5/40.5/41.5/42.2/42.9; one valid (`09`).
+- Added `corpus/watermark_dct/templates/cli_module_repeat.py` + 2 CLI full items
+  (`cli_full/12-13`, section `cli_full_repeat`): 2-byte length header in first 16 keyed
+  blocks, message bits spread with repetition/majority vote across remaining blocks;
+  DELTA 34/28, PSNR 38.5/40.8; mode/odd-size handling same as robust template.
+- Added `corpus/watermark_dct/templates/full_module_capacity.py` + 2 full items
+  (`full/28-29`, section `full_capacity`): explicit `N_BITS > n_blocks` guard in both
+  embed/extract plus payload-length check; 16B/DELTA28/PSNR40 and 32B/DELTA32/PSNR39.5,
+  both train.
+- Added 4 unrelated-domain structured tool-error examples (`tool_examples/10-13`):
+  edit oldString not found -> read -> retry; ambiguous oldString -> read context -> retry;
+  read missing file -> report honestly (valid); read missing -> write new TODO -> read
+  verify. No watermark/DCT/image terms; existing `read`/`write`/`edit` schema and tool
+  message format unchanged.
+- Added 5 CLI debugs (`cli_debugs/30-34`): UTF-8 byte vs character length header
+  (`café` UnicodeDecodeError), `json.dumps` escaping quotes/newlines in extract stdout,
+  `--output == --input` overwriting input, `raw[:cap]` silent truncation, unchecked header
+  slicing on wrong key/unwatermarked image (reproduced `UnicodeDecodeError`). Added
+  `CLI_RULES` diagnostics #21-#26; updated mode-preservation guidance in
+  `cli_skills/03`, `skills/17`, `cli_rules/00`.
+- `scripts/corpus_generators.py` `validate_cli_full` now runs extra grayscale L (odd
+  101x103), RGBA (odd 130x99, alpha preserved), and RGB (odd 101x107, quotes/newline)
+  checks when `params.extra_checks` is true; standard grader checks still use
+  `CLI_FULL_CHECKS`.
+- Built with real grader (all FULL/FULL_2BIT/FULL_CAPACITY/CLI_FULL robust+repeat/
+  CLI_SHORT passed): **125 train / 16 valid**, max token 1470 (train sha
+  `ecb56dd4730ac70a`, valid sha `66a95ac7ba47e093`). JSONL parses; no overlap/duplicates;
+- Added `CLI_DEBUGS[35]` from iter8/watermark_v8 TypeError `only 0-dimensional arrays
+  can be converted to Python scalars` at `int(dct_block[0,0])`: RGB 3D block leaves channel
+  axis; convert to 2D luma before DCT, do not blame `int(message_bytes[0])`; diagnostic #27.
+  Trimmed diagnostics to keep max token 1470.
+  all new items <=1470. `/tmp/lenna.png` already existed. No iter10 training/eval yet;
+  next 125 × 12 = 1500 iters.

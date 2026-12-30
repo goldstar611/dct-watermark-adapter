@@ -1,0 +1,22 @@
+id: watermark_dct/full/coef32_d30
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: coef32_d30
+  delta: 30
+  payload_bytes: 16
+  psnr_min: 40.0
+  attacks: []
+  images:
+  - lenna
+  coef:
+  - 3
+  - 2
+  seed: 913

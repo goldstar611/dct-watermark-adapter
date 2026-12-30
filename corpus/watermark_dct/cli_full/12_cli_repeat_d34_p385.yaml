@@ -1,0 +1,21 @@
+id: watermark_dct/cli_full/repeat_d34_p385
+category: cli_full
+domain: watermark_dct
+split: train
+tags:
+- cli
+- full
+- dct
+- repetition
+- majority-vote
+origin: teacher-template
+validation: grader_cli_full
+params:
+  key: repeat_d34_p385
+  delta: 34
+  coef:
+  - 2
+  - 1
+  psnr_min: 38.5
+  seed_base: 1060
+  extra_checks: true

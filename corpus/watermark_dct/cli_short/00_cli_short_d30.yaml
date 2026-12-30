@@ -1,0 +1,18 @@
+id: watermark_dct/cli_short/cli_short_d30
+category: cli_short
+domain: watermark_dct
+split: train
+tags:
+- cli
+- short
+- dct
+origin: teacher-template
+validation: grader_cli_short
+params:
+  key: cli_short_d30
+  delta: 30
+  coef:
+  - 2
+  - 1
+  psnr_min: 38.0
+  prompt: Write a Python program to embed a customizable text message into an image as an invisible watermark using a DCT transform, and extract it again. The input and output image file paths and the message must be controlled via command line arguments. Output a valid image file. Use numpy, scipy and Pillow only.

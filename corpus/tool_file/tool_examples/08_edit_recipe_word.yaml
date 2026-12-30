@@ -1,0 +1,27 @@
+id: tool_file/tool_example/08_edit_recipe_word
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- edit
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: In ./recipe.txt, change '2 eggs' to '3 eggs'.
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: edit
+      arguments:
+        filePath: ./recipe.txt
+        oldString: "2 eggs\n"
+        newString: "3 eggs\n"
+- role: tool
+  content: Edited ./recipe.txt (replaced 1 occurrence).
+- role: assistant
+  content: Changed '2 eggs' to '3 eggs' in ./recipe.txt.

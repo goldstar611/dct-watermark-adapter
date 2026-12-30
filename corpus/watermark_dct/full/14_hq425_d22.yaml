@@ -1,0 +1,22 @@
+id: watermark_dct/full/hq425_d22
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: hq425_d22
+  delta: 22
+  payload_bytes: 16
+  psnr_min: 42.5
+  attacks: []
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 914

@@ -1,0 +1,24 @@
+id: watermark_dct/full/clean16_d24_synth
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: clean16_d24_synth
+  delta: 24
+  payload_bytes: 16
+  psnr_min: 41.0
+  attacks: []
+  images:
+  - synth-a
+  - synth-b
+  - synth-c
+  coef:
+  - 2
+  - 1
+  seed: 918

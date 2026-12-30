@@ -1,0 +1,41 @@
+id: tool_file/tool_example/07_add_garden_line
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- read-write
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: Add 'water basil' as a new line in ./garden.txt and tell me when it is done.
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: read
+      arguments:
+        filePath: ./garden.txt
+- role: tool
+  content: |
+    plant tomatoes
+    prune roses
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: write
+      arguments:
+        filePath: ./garden.txt
+        content: |
+          plant tomatoes
+          prune roses
+          water basil
+- role: tool
+  content: Wrote 39 bytes to ./garden.txt
+- role: assistant
+  content: Added 'water basil' to ./garden.txt.

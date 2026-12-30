@@ -1,0 +1,23 @@
+id: watermark_dct/full/coef12_d26
+category: full
+domain: watermark_dct
+split: valid
+tags:
+- full
+- function-api
+- dct
+- coef-variant
+origin: teacher-template
+validation: grader_full
+params:
+  key: coef12_d26
+  delta: 26
+  payload_bytes: 16
+  psnr_min: 41.5
+  attacks: []
+  images:
+  - lenna
+  coef:
+  - 1
+  - 2
+  seed: 921

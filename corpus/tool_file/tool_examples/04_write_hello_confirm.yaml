@@ -1,0 +1,27 @@
+id: tool_file/tool_example/04_write_hello_confirm
+category: tool_example
+domain: tool_file
+split: train
+tags:
+- tool
+- structured
+- read-write
+origin: manual-tool-curation
+validation: static
+messages:
+- role: user
+  content: Create ./hello.py that prints Hello, World, then tell me when it is done.
+- role: assistant
+  content: ''
+  tool_calls:
+  - type: function
+    function:
+      name: write
+      arguments:
+        filePath: ./hello.py
+        content: |
+          print("Hello, World")
+- role: tool
+  content: Wrote 22 bytes to ./hello.py
+- role: assistant
+  content: Created ./hello.py.

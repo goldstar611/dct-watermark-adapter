@@ -1,0 +1,57 @@
+- type: function
+  function:
+    name: read
+    description: Read the contents of a file from the local filesystem. Read a file before updating it with write.
+    parameters:
+      type: object
+      properties:
+        filePath:
+          type: string
+          description: Path to the file to read.
+        offset:
+          type: integer
+          description: Optional line offset to start reading from.
+        limit:
+          type: integer
+          description: Optional maximum number of lines to read.
+      required:
+      - filePath
+- type: function
+  function:
+    name: write
+    description: Write raw contents to a file on the local filesystem, overwriting existing files; to edit an existing file, call read first then write the complete updated contents.
+    parameters:
+      type: object
+      properties:
+        filePath:
+          type: string
+          description: Path of the file to write.
+        content:
+          type: string
+          description: Raw text of the file; source code must have no markdown fences.
+      required:
+      - filePath
+      - content
+- type: function
+  function:
+    name: edit
+    description: Replace an exact literal text block in an existing file. oldString must match exactly including whitespace; newString is inserted literally with no auto-indentation or formatting; include exact leading spaces on every newString line and enough surrounding block context. For multi-line structural changes, prefer write with the complete updated file.
+    parameters:
+      type: object
+      properties:
+        filePath:
+          type: string
+          description: Path of the file to edit.
+        oldString:
+          type: string
+          description: Exact text to replace, including indentation and line breaks.
+        newString:
+          type: string
+          description: Literal replacement text with exact leading whitespace for every line; the edit tool does not reindent or format it.
+        replaceAll:
+          type: boolean
+          description: Replace every occurrence instead of requiring a unique match (default false).
+      required:
+      - filePath
+      - oldString
+      - newString

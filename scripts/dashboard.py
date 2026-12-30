@@ -77,6 +77,28 @@ def load_run(run_id):
     }
 
 
+def _format_tool_call(tc):
+    fn = tc.get("function") or {}
+    name = fn.get("name", "?")
+    args = fn.get("arguments")
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            pass
+    return f"[tool call] {name}: {json.dumps(args, ensure_ascii=False)}"
+
+
+def _format_assistant_turn(msg):
+    parts = []
+    content = msg.get("content")
+    if isinstance(content, str) and content.strip():
+        parts.append(content)
+    for tc in msg.get("tool_calls") or []:
+        parts.append(_format_tool_call(tc))
+    return "\n\n".join(parts)
+
+
 def _read_corpus_jsonl(path):
     rows = []
     if path.exists():
@@ -86,7 +108,17 @@ def _read_corpus_jsonl(path):
                 continue
             try:
                 msgs = json.loads(line)["messages"]
-                rows.append({"user": msgs[0]["content"], "assistant": msgs[1]["content"]})
+                user = next((m.get("content") or "" for m in msgs if m.get("role") == "user"), "")
+                assistant_parts = []
+                for m in msgs:
+                    role = m.get("role")
+                    if role == "assistant":
+                        text = _format_assistant_turn(m)
+                        if text:
+                            assistant_parts.append(text)
+                    elif role == "tool":
+                        assistant_parts.append(f"[tool result]\n{m.get('content') or ''}")
+                rows.append({"user": user, "assistant": "\n\n".join(assistant_parts)})
             except Exception:
                 pass
     return rows

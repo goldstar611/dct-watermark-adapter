@@ -1,0 +1,22 @@
+id: watermark_dct/full/clean16_d20
+category: full
+domain: watermark_dct
+split: valid
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: clean16_d20
+  delta: 20
+  payload_bytes: 16
+  psnr_min: 43.0
+  attacks: []
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 902

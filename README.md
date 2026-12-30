@@ -4,7 +4,7 @@ Local, RAM-only LLM adapter tooling. See `02-blank-adapter-learner.md` for the p
 
 - Base (dev): `models/Qwen3-4B-Instruct-2507-4bit` (MLX 4-bit, not committed)
 - Train: `mlx_lm.lora` -> `lora/` (ignored)
-- Serve: `mlx_lm.server --adapter-path lora/...` (OpenAI-compatible)
+- Serve: `mlx_lm.server --adapter-path lora/...` (OpenAI-compatible; see known-good command below)
 
 ## Setup
 
@@ -18,12 +18,48 @@ uv sync
 ./scripts/smoke_test.sh
 ```
 
+## OpenAI-compatible server (known-good, memory-bounded)
+
+Use this full-precision-KV command (swap `--adapter-path` as needed):
+
+```bash
+uv run mlx_lm.server \
+  --model ./models/Qwen3-4B-Instruct-2507-4bit \
+  --adapter-path lora/iter6 \
+  --host 127.0.0.1 --port 8080 \
+  --prompt-cache-size 4 \
+  --prompt-cache-bytes 4G \
+  --prompt-concurrency 1 \
+  --decode-concurrency 1 \
+  --prefill-step-size 512
+```
+
+- OpenAI base URL: `http://127.0.0.1:8080/v1`.
+- **Do not add `--kv-bits 4`** (or its `--kv-group-size` / `--quantized-kv-start`
+  companions). 4-bit KV quantization was observed here to cause low-quality/degenerate
+  generations; the default full-precision KV cache is the known-good setting.
+- Memory limits: `--prompt-cache-size 4` keeps a few reusable prompt caches (so opencode's
+  title/auxiliary requests do not evict the main session cache);
+  `--prompt-cache-bytes 4G` trims cached prompt KV to a fixed budget in the batched path
+  (`M`/`G` are decimal MB/GB in mlx_lm's parser), while `--prompt-concurrency 1`,
+  `--decode-concurrency 1` and `--prefill-step-size 512` bound active batch/prefill
+  working memory.
+- `--prompt-cache-bytes` covers **stored cache + active request KV copy** (`trim_to(total
+  - active)`): Qwen3-4B uses about 145 KB/token, so a ~11k-token prompt is ~1.6 GB and
+  ~29k tokens is ~4.2 GB. Reusing that ~4.2 GB cache copies the prefix into active KV,
+  so ~4G cannot hold both and trims/evicts the whole cached sequence; use ~9–10G budget
+  (if RAM allows) or compact the context. Cache inserts can briefly log above the cap
+  because trimming happens on the next request. Prompt progress reports new tokens only.
+- Tested with `lora/iter6`: `/v1/models` and `/v1/chat/completions` respond, RSS about
+  2.6 GB after loading. Stop the server before training/eval (16 GB machine; one model
+  process at a time). Bind to `127.0.0.1`; mlx_lm warns the server has only basic security.
+
 ## Layout
 
 - `data/` curated SFT/preference JSONL (committed)
 - `eval/` held-out eval suite (committed)
 - `scripts/` data curation + training/serving helpers
-- `lora/`, `qlora/` adapter outputs (ignored)
+- `lora/` adapter outputs (ignored)
 - `models/` downloaded weights (ignored)
 
 ## Live progress dashboard

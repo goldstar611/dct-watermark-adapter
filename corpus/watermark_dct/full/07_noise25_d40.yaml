@@ -1,0 +1,25 @@
+id: watermark_dct/full/noise25_d40
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+origin: teacher-template
+validation: grader_full
+params:
+  key: noise25_d40
+  delta: 40
+  payload_bytes: 16
+  psnr_min: 37.5
+  attacks:
+  - kind: gauss
+    sigma: 2.5
+    ber: 0.02
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 907

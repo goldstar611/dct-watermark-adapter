@@ -1,0 +1,27 @@
+id: watermark_dct/full/coef31_jpeg80_d32
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+- coef-variant
+- jpeg
+origin: teacher-template
+validation: grader_full
+params:
+  key: coef31_jpeg80_d32
+  delta: 32
+  payload_bytes: 16
+  psnr_min: 39.0
+  attacks:
+  - kind: jpeg
+    quality: 80
+    ber: 0.05
+  images:
+  - lenna
+  coef:
+  - 3
+  - 1
+  seed: 922

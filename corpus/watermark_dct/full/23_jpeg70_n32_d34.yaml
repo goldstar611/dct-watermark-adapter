@@ -1,0 +1,27 @@
+id: watermark_dct/full/jpeg70_n32_d34
+category: full
+domain: watermark_dct
+split: train
+tags:
+- full
+- function-api
+- dct
+- jpeg
+- payload32
+origin: teacher-template
+validation: grader_full
+params:
+  key: jpeg70_n32_d34
+  delta: 34
+  payload_bytes: 32
+  psnr_min: 39.0
+  attacks:
+  - kind: jpeg
+    quality: 70
+    ber: 0.05
+  images:
+  - lenna
+  coef:
+  - 2
+  - 1
+  seed: 923
