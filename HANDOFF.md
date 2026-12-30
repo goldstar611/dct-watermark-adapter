@@ -19,6 +19,14 @@ commands; `03-iterations.md` for the per-iteration log.
     with exact extraction (candidate used DELTA=30)
   - cli `runs/20261229-172108`: 6/6
   - extended `runs/20261229-172415`: 1/1
+- iter10 — `lora/iter10`, run `runs/20261229-193536` (1500 iters, 6585 s, corpus v10
+  125/16 snapshot hashes `ecb56dd4730ac70a`/`66a95ac7ba47e093`; final val loss 0.442),
+  **27/28**:
+  - base `runs/20261229-213848`: 8/8 — `dct-clean-quality` fixed (DELTA=24, PSNR 42.75)
+  - variants `runs/20261229-214120`: 12/13 — `var-24b-quality` PSNR 40.89 < 41
+    with DELTA=30 (exact extraction)
+  - cli `runs/20261229-214522`: 6/6
+  - extended `runs/20261229-214815`: 1/1
 - Fresh-adapter rule still applies: train each iteration from the vanilla base, never
   fine-tune the previous adapter.
 - Corpus v6 baseline: **60 train / 10 valid**, max token 1470, `max_seq_length: 1536`;
@@ -95,7 +103,15 @@ commands; `03-iterations.md` for the per-iteration log.
   Skipped salt-and-pepper/median (grader lacks attacks) and 224x224/grayscale full modules
   (fixed grader image set; covered by skills). Built/validated with real grader; report
   regenerated for 32 runs through iter8. V9 was superseded by v10 before training.
-- Working **v10 corpus (audit additions, not trained yet)**: **125 train / 16 valid**, max
+- Working **v11 corpus (not trained yet)**: **130 train / 16 valid**, max token 1470
+  (train sha256 `268f6a2555921564`, valid sha256 `66a95ac7ba47e093`). Added
+  `CLI_DEBUGS[36]` bytes assigned to a uint8 slice (`np.frombuffer` fix), `[37]`
+  header scalar broadcast / total-vs-payload length, `[38]` DCT imported but spatial
+  block overwritten, `[39]` float DC floor-div/bitwise TypeError (`int(np.rint(...))`
+  cast), `[40]` single-DC modulo folding losing message bytes (use real bit/QIM spread);
+  `CLI_RULES` diagnostic #28 and updated #14. Next fresh train on v11 = 130 × 12
+  = 1560 iters after approval.
+- Working **v10 corpus (trained/evaluated as iter10)**: **125 train / 16 valid**, max
   token 1470 (train sha256 `ecb56dd4730ac70a`, valid sha256 `66a95ac7ba47e093`). Implemented
   `04-corpus-audit.md`: new `full_module_capacity.py` template + 2 full modules with
   explicit `N_BITS > n_blocks` guard (train split); new `cli_module_robust.py` template +
@@ -133,9 +149,10 @@ commands; `03-iterations.md` for the per-iteration log.
     read-then-write/variant-hunt rule; `read`/`write` schema descriptions mention the
     sequence. `user_prompt*.txt` now use `read`/`write` too.
 - iter7 trained and evaluated **28/28** (all suites pass); iter8 evaluated **26/28**
-  (only two PSNR-margin failures at DELTA 30). Report regenerated for **32 runs through
-  iter8**. Next: train fresh `lora/iter10` on working v10 (125/16, 125 × 12 = 1500 iters)
-  only after user approval. Obsolete `static/report-iter2.html` remains removed.
+  (two PSNR-margin failures at DELTA 30); iter10 on corpus v10 evaluated **27/28**
+  (`dct-clean-quality` fixed; `var-24b-quality` still PSNR 40.89 < 41 at DELTA=30).
+  Report regenerated for **36 runs through iter10**. Obsolete `static/report-iter2.html`
+  remains removed.
 - Background processes at handoff: no `mlx_lm.server`, training, or eval running; the
   dashboard is running (`pid 35068/35070`, port 8765) and will stop on restart.
 - Dashboard corpus rows now render structured `tool_calls` and `tool` results (v7 lines
@@ -164,14 +181,18 @@ commands; `03-iterations.md` for the per-iteration log.
   schemas show raw JSON arguments, not markdown-fenced pseudo tool calls. Keep
   tool examples in an unrelated domain (recipes/garden/notes/code scripts, no watermark
   args).
-- OpenAI-compatible server: known-good memory-bounded command is documented in `README.md`
-  and `AGENTS.md` (default full-precision KV; no `--kv-bits`; `--prompt-cache-size 4`,
-  `--prompt-cache-bytes 4G`, `--prompt-concurrency 1`, `--decode-concurrency 1`,
-  `--prefill-step-size 512`). Size/bytes budget covers **stored cache + active KV copy**:
-  Qwen3-4B full precision is ~145 KB/token, so a cached ~29k-token prompt is ~4.2 GB and
-  needs ~9–10G budget (or context compaction) to survive a reuse request; at 4G the
-  server trims/evicts the whole cached sequence. Startup + HTTP endpoint tested; RSS
-  ~2.6 GB with iter6 before prompt KV. Prompt cache progress counts new tokens only.
+- OpenAI-compatible server: command and memory details are in `README.md` and `AGENTS.md`.
+  Reapply `patches/mlx_lm_system_prompt_cache.patch` after `uv sync`; it adds the
+  patch-specific `--prompt-cache-two-tier` flag (alias `--prompt-cache-system-only`) plus
+  `--prompt-cache-system-count` (compatibility no-op). Tier 1 pins system prompts forever
+  (ignores `--prompt-cache-size`/`--prompt-cache-bytes`), tier 2 regular prompts/rolling
+  conversation prefixes evict under normal limits; sequential no-copy mode. Current test
+  settings: `--prompt-cache-size 4 --prompt-cache-bytes 2G --prompt-cache-two-tier
+  --kv-bits 8 --kv-group-size 64 --quantized-kv-start 5000 --prompt-concurrency 1
+  --decode-concurrency 1 --prefill-step-size 512` with `lora/iter10`. Never use
+  `--kv-bits 4` (degenerate output); fall back to full-precision KV by dropping the KV
+  quantization flags. Tier-1 pinned prompts are unbounded extra memory; restart prevents
+  accumulation. Prompt cache progress counts new tokens only.
 - `/tmp/lenna.png` is required by grading/building; recreate it after restart if missing:
   `cp static/images/lenna.png /tmp/lenna.png`.
 
@@ -179,7 +200,7 @@ commands; `03-iterations.md` for the per-iteration log.
 
 1. Restart dashboard:
    `nohup uv run python scripts/dashboard.py --port 8765 > logs/dashboard.log 2>&1 &`
-2. Review/continue manual tests on `lora/iter8` with `scripts/tool_harness.py` and the
+2. Review/continue manual tests on `lora/iter10` with `scripts/tool_harness.py` and the
    prompt variants; log failures/mismatches into the file-based corpus.
 3. Curate further v10 failures (current v10 adds capacity-guarded full modules,
    mode/odd-size-preserving CLI modules, repetition CLI modules, tool-error recoveries,
@@ -187,10 +208,9 @@ commands; `03-iterations.md` for the per-iteration log.
    - keep unrelated tool examples out of the watermark domain,
    - after edits rebuild with `uv run python scripts/build_corpus.py`, verify counts /
      token max (max 1470, `max_seq_length: 1536`) and hashes.
-4. Stop any `mlx_lm.server` before training/eval (16GB single-model limit). Train fresh
-   `lora/iter10` from the vanilla base only after the user says go (125 train × 12 = 1500
-   iters), then eval `base → variants → cli → extended`, regenerate report, update
-   `AGENTS.md` and `03-iterations.md`.
+4. Stop any `mlx_lm.server` before training/eval (16GB single-model limit). Iter10 is
+   complete; v11 adds CLI_DEBUGS[36-40]. Curate any remaining failures before the next
+   fresh train/eval cycle on v11 (130 × 12 = 1560 iters).
 
 ## Manual test findings to curate (iter6 / next corpus)
 

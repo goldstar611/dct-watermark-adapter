@@ -48,9 +48,9 @@ print(message)
 # 13. UnicodeDecodeError reading header / PSNR ~11 dB -> embed and extract block orders
 #     or bit counts differ; use same order[j::n_bits] and cap_bytes, and true QIM:
 #     q = rint(coef/DELTA); if q&1 != bit: q += 1; coef = q*DELTA; never clip q to 0..1
-# 14. TypeError bitwise_and float -> np.rint returns float64; cast q=int(np.rint(...))
-#     before q&1; also ljust((n_blocks//8)-2) drops header bytes; pad to cap_bytes and
-#     use identical n_bits/order[j::n_bits] in embed and extract
+# 14. TypeError bitwise_and/floor-div float -> cast int(np.rint(c)) before >>/&/q&1;
+#     never bitwise raw DCT floats; ljust((n_blocks//8)-2) drops header; pad to
+#     cap_bytes with same n_bits/order[j::n_bits] in embed and extract
 # 15. argparse error "--key is required" -> --key is optional integer default=0 for both
 #     embed and extract; remove required=True and set default=0 in both parsers
 # 16. ValueError truth value of an array is ambiguous at dct_block[0,0] > 1 -> RGB block
@@ -80,7 +80,9 @@ print(message)
 #     never errors="ignore"/"replace"
 # 26. reshape/ValueError odd dims or mode/alpha changed -> crop blocks h8/w8, paste
 #     luma into full image; preserve L/RGB/RGBA mode/dims, don't force RGB
-# 27. TypeError only 0-d arrays at int(dct_block[0,0]) -> RGB 3D block leaves
-#     channel axis; use 2D luma before dctn; don't blame int(message_bytes[0])
+# 27. TypeError 0-d arrays at int(dct_block[0,0]) -> RGB 3D block; use 2D luma
+#     before dctn; don't blame message_bytes
+# 28. uint8 slice <- bytes int() ValueError; use np.frombuffer(raw,np.uint8);
+#     header two-byte len(raw); dctn/idctn not whole-block overwrite
 ```
 <!-- corpus:answer:end -->

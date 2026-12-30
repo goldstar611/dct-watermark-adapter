@@ -1,0 +1,500 @@
+--- a/mlx_lm/models/cache.py	2026-12-29 23:35:08
++++ b/mlx_lm/models/cache.py	2026-12-29 23:35:08
+@@ -1542,12 +1542,14 @@
+             del parent[tok]
+         return value
+ 
+-    def pop_prefixes(self, model: Any, tokens: List[int]):
++    def pop_prefixes(self, model: Any, tokens: List[int], keep=None):
+         values = []
+         current = self._trie[model]
+         for i, tok in enumerate(tokens):
+             if "__value__" in current:
+-                values.append((i, current.pop("__value__")))
++                entry = current["__value__"]
++                if keep is None or not keep(entry):
++                    values.append((i, current.pop("__value__")))
+             current = current[tok]
+         return values
+ 
+@@ -1624,52 +1626,130 @@
+                 except ValueError:
+                     pass
+ 
+-        def pop(self):
+-            i = 0
+-            while i + 1 < len(self._ordering):
+-                lru_a = self._lrus[self._ordering[i]]
+-                lru_b = self._lrus[self._ordering[i + 1]]
+-                if lru_a and len(lru_a) >= len(lru_b):
+-                    return lru_a.popleft()
+-                i += 1
+-            return lru_b.popleft()
++        def pop(self, skip_types=()):
++            ordering = [t for t in self._ordering if t not in skip_types]
++            if not ordering:
++                return None
++            for i, cache_type in enumerate(ordering):
++                lru_a = self._lrus[cache_type]
++                if not lru_a:
++                    continue
++                if i + 1 == len(ordering):
++                    return lru_a.popleft()
++                lru_b = self._lrus[ordering[i + 1]]
++                if len(lru_a) >= len(lru_b):
++                    return lru_a.popleft()
++            return None
+ 
+-    def __init__(self, max_size: int = 10, max_bytes: int = 1 << 63):
++    def __init__(
++        self,
++        max_size: int = 10,
++        max_bytes: int = 1 << 63,
++        pin_system_prompts: bool = False,
++    ):
+         self.max_size = max_size
+         self.max_bytes = max_bytes
+         self._trie = PromptTrie()
+         self._lru = LRUPromptCache.CacheOrder()
+         self._n_bytes = 0
+         self._n_bytes_by_type = {k: 0 for k in self._lru._ordering}
++        self._pinned_types = ("system",) if pin_system_prompts else ()
+ 
+     def __len__(self):
+         return len(self._lru)
+ 
++    def clear(self):
++        self._trie = PromptTrie()
++        self._lru = LRUPromptCache.CacheOrder()
++        self._n_bytes = 0
++        self._n_bytes_by_type = {k: 0 for k in self._lru._ordering}
++
++    def _is_pinned(self, entry):
++        return entry.cache_type in self._pinned_types
++
++    def _regular_count(self):
++        return len(self._lru) - sum(
++            len(self._lru._lrus.get(t, ())) for t in self._pinned_types
++        )
++
++    def _regular_nbytes(self):
++        return self._n_bytes - sum(
++            self._n_bytes_by_type.get(t, 0) for t in self._pinned_types
++        )
++
++    def _pop_evictable(self):
++        popped = self._lru.pop(skip_types=self._pinned_types)
++        if popped is None:
++            return None
++        model, tokens = popped
++        entry = self._trie.pop(model, tokens)
++        self._n_bytes -= entry.nbytes
++        self._n_bytes_by_type[entry.cache_type] -= entry.nbytes
++        return entry
++
+     @property
+     def nbytes(self):
+         return self._n_bytes
+ 
+-    def fetch_nearest_cache(self, model: Any, tokens: List[int]):
++    def _remove_entry(self, model: Any, tokens: List[int]):
++        entry = self._trie.pop(model, tokens)
++        self._n_bytes -= entry.nbytes
++        self._n_bytes_by_type[entry.cache_type] -= entry.nbytes
++        self._lru.remove(model, tokens)
++        return entry
++
++    def fetch_nearest_cache(
++        self,
++        model: Any,
++        tokens: List[int],
++        *,
++        copy_cache: bool = True,
++        return_entry: bool = False,
++    ):
++        def _get_cache(entry):
++            if copy_cache:
++                return copy.deepcopy(entry.prompt_cache)
++            return entry.prompt_cache
++
++        def _result(entry, rest):
++            cache = _get_cache(entry) if entry is not None else None
++            if return_entry:
++                return cache, rest, entry
++            return cache, rest
++
+         result = self._trie.search(model, tokens)
+         if result.exact is not None:
+             cache_entry = self._trie.get(result.model, result.exact)
+-            return copy.deepcopy(cache_entry.prompt_cache), []
++            return _result(cache_entry, [])
+ 
+         short_length = len(result.shorter) if result.shorter is not None else 0
+-        if result.longer is not None and result.common_prefix > short_length:
++        if (
++            result.longer is not None
++            and result.common_prefix > short_length
++        ):
+             cache_entry = self._trie.get(result.model, result.longer)
+             if can_trim_prompt_cache(cache_entry.prompt_cache):
+-                cache = copy.deepcopy(cache_entry.prompt_cache)
+                 prefix = min(len(tokens) - 1, result.common_prefix)
+                 num_to_trim = len(result.longer) - prefix
+-                trim_prompt_cache(cache, num_to_trim)
+-                return cache, tokens[prefix:]
++                if copy_cache:
++                    cache = _get_cache(cache_entry)
++                    trim_prompt_cache(cache, num_to_trim)
++                    if return_entry:
++                        return cache, tokens[prefix:], cache_entry
++                    return cache, tokens[prefix:]
++                elif not self._is_pinned(cache_entry) and prefix > 0:
++                    cache_entry = self._remove_entry(model, result.longer)
++                    cache = cache_entry.prompt_cache
++                    trim_prompt_cache(cache, num_to_trim)
++                    if return_entry:
++                        return cache, tokens[prefix:], cache_entry
++                    return cache, tokens[prefix:]
+ 
+         if short_length > 0:
+             cache_entry = self._trie.get(result.model, result.shorter)
+-            return copy.deepcopy(cache_entry.prompt_cache), tokens[short_length:]
++            return _result(cache_entry, tokens[short_length:])
+ 
+-        return None, tokens
++        return _result(None, tokens)
+ 
+     def insert_cache(
+         self,
+@@ -1684,10 +1764,15 @@
+             prompt_cache, sum(c.nbytes for c in prompt_cache), cache_type
+         )
+ 
++        prev = self._trie.add(model, tokens, entry)
++        if prev is not None and self._is_pinned(prev) and not self._is_pinned(entry):
++            # Never downgrade or replace a pinned entry with a regular one.
++            self._trie.add(model, tokens, prev)
++            return
++
+         # Insert into the trie and update the byte counter and lru position
+         self._n_bytes += entry.nbytes
+         self._n_bytes_by_type[cache_type] += entry.nbytes
+-        prev = self._trie.add(model, tokens, entry)
+         if prev is not None:
+             self._n_bytes -= prev.nbytes
+             self._n_bytes_by_type[prev.cache_type] -= prev.nbytes
+@@ -1695,24 +1780,23 @@
+         self._lru.push(model, tokens, cache_type)
+ 
+         # If it is a trimmable cache remove all prefixes cause they just take
+-        # space
++        # space (but never evict pinned entries)
+         if can_trim_prompt_cache(prompt_cache):
+-            for prefix_len, entry in self._trie.pop_prefixes(model, tokens):
++            for prefix_len, entry in self._trie.pop_prefixes(
++                model, tokens, keep=self._is_pinned
++            ):
+                 self._n_bytes -= entry.nbytes
+                 self._n_bytes_by_type[entry.cache_type] -= entry.nbytes
+                 self._lru.remove(model, tokens[:prefix_len])
+ 
+-        # Ensure we match the constraints
+-        if len(self._lru) > self.max_size:
+-            model, tokens = self._lru.pop()
+-            entry = self._trie.pop(model, tokens)
+-            self._n_bytes -= entry.nbytes
+-            self._n_bytes_by_type[entry.cache_type] -= entry.nbytes
+-        while self._n_bytes > self.max_bytes:
+-            model, tokens = self._lru.pop()
+-            entry = self._trie.pop(model, tokens)
+-            self._n_bytes -= entry.nbytes
+-            self._n_bytes_by_type[entry.cache_type] -= entry.nbytes
++        # Ensure regular entries match the constraints; pinned entries are
++        # always kept and do not consume the regular cache budget.
++        while self._regular_count() > self.max_size:
++            if self._pop_evictable() is None:
++                break
++        while self._regular_nbytes() > self.max_bytes:
++            if self._pop_evictable() is None:
++                break
+ 
+     def trim_to(
+         self, *, n_sequences: Optional[int] = None, n_bytes: Optional[int] = None
+@@ -1720,16 +1804,12 @@
+         n_sequences = max(0, n_sequences) if n_sequences is not None else 1 << 63
+         n_bytes = max(0, n_bytes) if n_bytes is not None else 1 << 63
+ 
+-        while len(self._lru) > n_sequences:
+-            model, tokens = self._lru.pop()
+-            entry = self._trie.pop(model, tokens)
+-            self._n_bytes -= entry.nbytes
+-            self._n_bytes_by_type[entry.cache_type] -= entry.nbytes
+-        while self._n_bytes > n_bytes:
+-            model, tokens = self._lru.pop()
+-            entry = self._trie.pop(model, tokens)
+-            self._n_bytes -= entry.nbytes
+-            self._n_bytes_by_type[entry.cache_type] -= entry.nbytes
++        while self._regular_count() > n_sequences:
++            if self._pop_evictable() is None:
++                break
++        while self._regular_nbytes() > n_bytes:
++            if self._pop_evictable() is None:
++                break
+ 
+     def stats_by_type(self):
+         result = {}
+--- a/mlx_lm/server.py	2026-12-29 23:35:08
++++ b/mlx_lm/server.py	2026-12-29 23:35:08
+@@ -2,6 +2,7 @@
+ 
+ import argparse
+ import base64
++import copy
+ import gc
+ import hashlib
+ import io
+@@ -45,7 +46,12 @@
+     make_text_state_machine,
+     stream_generate,
+ )
+-from .models.cache import LRUPromptCache, make_prompt_cache
++from .models.cache import (
++    LRUPromptCache,
++    can_trim_prompt_cache,
++    make_prompt_cache,
++    trim_prompt_cache,
++)
+ from .processors import load_processor
+ from .sample_utils import make_logits_processors, make_sampler
+ from .utils import (
+@@ -530,6 +536,7 @@
+         self.prompt_cache = prompt_cache
+         self.requests = Queue()
+         self._state_machine_cache = {}
++        self._pinned_system_keys = set()
+ 
+         self._time_budget = TimeBudget()
+         self._is_distributed = mx.distributed.init().size() > 1
+@@ -539,6 +546,19 @@
+         self._generation_thread = Thread(target=self._run_generate)
+         self._generation_thread.start()
+ 
++    def _two_tier_cache(self):
++        args = self.model_provider.cli_args
++        return getattr(args, "prompt_cache_two_tier", False) or getattr(
++            args, "prompt_cache_system_only", False
++        )
++
++    def _cache_size(self, cache):
++        sizes = []
++        for c in cache:
++            offset = getattr(c, "offset", None)
++            sizes.append(offset if isinstance(offset, int) else c.size())
++        return max(sizes, default=0)
++
+     def _run_generate(self):
+         try:
+             self._generate()
+@@ -770,6 +790,7 @@
+             self.model_provider.is_batchable
+             and args.seed is None
+             and self.cli_args.kv_bits is None
++            and not self._two_tier_cache()
+         )
+ 
+     def _generate(self):
+@@ -883,7 +904,10 @@
+                     # just making sure we don't leave a reference around
+                     del cache
+ 
+-                    if self.model_provider.cli_args.prompt_cache_bytes is not None:
++                    if (
++                        self.model_provider.cli_args.prompt_cache_bytes is not None
++                        and not self._two_tier_cache()
++                    ):
+                         total = self.model_provider.cli_args.prompt_cache_bytes
+                         active = batch_generator.prompt_cache_nbytes
+                         self.prompt_cache.trim_to(n_bytes=total - active)
+@@ -961,11 +985,14 @@
+                     ]
+                     caches = batch_generator.extract_cache(eos_ids)
+                     for uid, (cache, cache_key) in caches.items():
++                        cache_type = batch_results[uid]["segment_types"].pop()
++                        if self._two_tier_cache():
++                            continue
+                         self.prompt_cache.insert_cache(
+                             self.model_provider.model_key,
+                             cache_key[:],
+                             cache,
+-                            cache_type=batch_results[uid]["segment_types"].pop(),
++                            cache_type=cache_type,
+                         )
+                     del caches
+ 
+@@ -1000,12 +1027,13 @@
+ 
+                         if r.finish_reason is not None:
+                             result["rqueue"].put(None)
+-                            self.prompt_cache.insert_cache(
+-                                current_model_key,
+-                                r.all_tokens[:],
+-                                r.prompt_cache,
+-                                cache_type="assistant",
+-                            )
++                            if not self._two_tier_cache():
++                                self.prompt_cache.insert_cache(
++                                    current_model_key,
++                                    r.all_tokens[:],
++                                    r.prompt_cache,
++                                    cache_type="assistant",
++                                )
+                             del batch_results[r.uid]
+ 
+                         if result["ctx"]._should_stop:
+@@ -1032,6 +1060,10 @@
+         def progress(tokens_processed, tokens_total):
+             rqueue.put((tokens_processed, tokens_total))
+ 
++        two_tier = self._two_tier_cache()
++        reused_entry = None
++        cache = None
++        ctx = None
+         try:
+             # Load the model and tokenizer
+             model = self.model_provider.model
+@@ -1039,7 +1071,7 @@
+             draft_model = self.model_provider.draft_model
+ 
+             # Prepare the prompt and state machine
+-            prompt, _, _, initial_state, vision = self._tokenize(
++            prompt, segments, segment_types, initial_state, vision = self._tokenize(
+                 tokenizer, request, args
+             )
+             stop_sequences, text_sm = self._make_state_machine(
+@@ -1070,9 +1102,23 @@
+             # Load the KV cache
+             self._log_cache_stats()
+             cache_key = vision.cache_key if vision is not None else prompt[:]
+-            cache, rest = self.prompt_cache.fetch_nearest_cache(
+-                self.model_provider.model_key, cache_key
+-            )
++            if two_tier:
++                cache, rest, entry = self.prompt_cache.fetch_nearest_cache(
++                    self.model_provider.model_key,
++                    cache_key,
++                    copy_cache=False,
++                    return_entry=True,
++                )
++                if entry is not None:
++                    if entry.cache_type == "system":
++                        cache = copy.deepcopy(cache)
++                    else:
++                        reused_entry = entry
++            else:
++                cache, rest = self.prompt_cache.fetch_nearest_cache(
++                    self.model_provider.model_key,
++                    cache_key,
++                )
+             ctx.prompt_cache_count = len(prompt) - len(rest)
+             rest = prompt[ctx.prompt_cache_count :]
+             if cache is None:
+@@ -1142,11 +1188,58 @@
+             rqueue.put(None)
+ 
+             # Save the KV cache again
+-            self.prompt_cache.insert_cache(
+-                self.model_provider.model_key, cache_key, cache
+-            )
++            if two_tier:
++                system_tokens = next(
++                    (
++                        seg
++                        for seg, seg_type in zip(segments, segment_types)
++                        if seg_type == "system"
++                    ),
++                    None,
++                )
++                if system_tokens is not None:
++                    pinned_key = (
++                        str(self.model_provider.model_key),
++                        tuple(system_tokens),
++                    )
++                    if (
++                        pinned_key not in self._pinned_system_keys
++                        and can_trim_prompt_cache(cache)
++                    ):
++                        pinned_cache = copy.deepcopy(cache)
++                        current_size = self._cache_size(pinned_cache)
++                        n_trim = current_size - len(system_tokens)
++                        if n_trim > 0:
++                            trim_prompt_cache(pinned_cache, n_trim)
++                        self.prompt_cache.insert_cache(
++                            self.model_provider.model_key,
++                            system_tokens,
++                            pinned_cache,
++                            cache_type="system",
++                        )
++                        self._pinned_system_keys.add(pinned_key)
++                self.prompt_cache.insert_cache(
++                    self.model_provider.model_key,
++                    cache_key,
++                    cache,
++                    cache_type="assistant",
++                )
++            else:
++                self.prompt_cache.insert_cache(
++                    self.model_provider.model_key, cache_key, cache
++                )
+ 
+         except Exception as e:
++            if (
++                two_tier
++                and reused_entry is not None
++                and cache is not None
++                and ctx is not None
++                and can_trim_prompt_cache(cache)
++            ):
++                current_size = self._cache_size(cache)
++                if current_size > ctx.prompt_cache_count:
++                    trim_prompt_cache(cache, current_size - ctx.prompt_cache_count)
+             rqueue.put(e)
+ 
+     def _await_response(self, response_queue):
+@@ -1911,7 +2004,13 @@
+     handler_class=APIHandler,
+ ):
+     group = mx.distributed.init()
+-    prompt_cache = LRUPromptCache(model_provider.cli_args.prompt_cache_size)
++    prompt_cache = LRUPromptCache(
++        model_provider.cli_args.prompt_cache_size,
++        pin_system_prompts=(
++            model_provider.cli_args.prompt_cache_two_tier
++            or getattr(model_provider.cli_args, "prompt_cache_system_only", False)
++        ),
++    )
+     response_generator = ResponseGenerator(model_provider, prompt_cache)
+     if group.rank() == 0:
+         _run_http_server(host, port, response_generator)
+@@ -2051,6 +2150,22 @@
+         help="Maximum size in bytes of the KV caches",
+     )
+     parser.add_argument(
++        "--prompt-cache-two-tier",
++        "--prompt-cache-system-only",
++        dest="prompt_cache_two_tier",
++        action="store_true",
++        help="Two-tier prompt cache: pin system prompts (tier 1, never "
++        "evicted) and cache regular prompts under the LRU/byte limits "
++        "(tier 2, evictable). Disables batching.",
++    )
++    parser.add_argument(
++        "--prompt-cache-system-count",
++        type=int,
++        default=1,
++        help="Deprecated compatibility option; ignored. Tier-1 system "
++        "prompts are never evicted.",
++    )
++    parser.add_argument(
+         "--kv-bits",
+         type=int,
+         default=None,

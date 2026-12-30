@@ -357,7 +357,7 @@ Plan:
 - Built with real grader: **108 train / 14 valid**, max token 1470 (train sha
   `f47618dbf01bfc4b`, valid sha `90f0b6f07f8ba899`); all FULL/FULL_2BIT/CLI_FULL/
   CLI_SHORT modules pass. No iter9 training/eval yet; next 108 × 12 = 1296 iters.
-## Iter 10 — corpus v10 (working, not trained)
+## Iter 10 — corpus v10 (trained/evaluated)
 
 - Audit-driven additions from `04-corpus-audit.md` (pre-checks: skills/14+15+17 already
   taught crop/N_BITS guard/length guard and 2D grayscale luma as prose; `grade_cli_task` /
@@ -402,5 +402,35 @@ Plan:
   can be converted to Python scalars` at `int(dct_block[0,0])`: RGB 3D block leaves channel
   axis; convert to 2D luma before DCT, do not blame `int(message_bytes[0])`; diagnostic #27.
   Trimmed diagnostics to keep max token 1470.
-  all new items <=1470. `/tmp/lenna.png` already existed. No iter10 training/eval yet;
-  next 125 × 12 = 1500 iters.
+  all new items <=1470. `/tmp/lenna.png` already existed.
+- Train: adapter `lora/iter10`, 1500 iters (12 x 125), run `runs/20261229-193536`,
+  6585 s; final val loss 0.442. Snapshot `runs/20261229-193536/corpus/` hashes
+  `ecb56dd4730ac70a`/`66a95ac7ba47e093` (v10 125/16).
+- Eval iter10:
+  - base `runs/20261229-213848`: **8/8** — `dct-clean-quality` fixed (DELTA=24,
+    PSNR 42.75)
+  - variants `runs/20261229-214120`: **12/13** — `var-24b-quality` PSNR 40.89 < 41
+    with DELTA=30 (exact extraction)
+  - cli `runs/20261229-214522`: **6/6**
+  - extended `runs/20261229-214815`: **1/1**
+  - total **27/28** (iter7 remains best 28/28). Report regenerated for 36 runs through
+    iter10.
+
+## Iter 11 — corpus v11 (working, not trained)
+
+- Added 5 atomic CLI debug items from the iter10 manual failure of `watermark_v7.py`:
+  `cli_debugs/36_bytes_to_uint8_slice_assignment.md` (bytes assigned into uint8
+  ndarray slice -> `np.frombuffer(message_bytes, dtype=np.uint8)`),
+  `37_header_broadcast_wrong_length.md` (header broadcast/total-vs-message length;
+  write two separate length bytes), `38_dct_imported_but_spatial_overwrite.md`
+  (DCT helpers unused and blocks overwritten spatially with `q * 30`; use batched
+  2D dctn/idctn, QIM on coefficient (2,1), luma residual reconstruction),
+  `39_float_dc_bitwise_typeerror.md` (float64 DC `// 256` then `& 0xFF` TypeError;
+  cast `int(np.rint(dc))` before shifts/masks), and
+  `40_single_dc_folds_message.md` (folding all bytes into one DC with `% 256` keeps
+  only last byte; use 2-byte header + bit/QIM spread across blocks and majority vote).
+  Added `CLI_RULES` diagnostic #28 and updated #14; trimmed diagnostics to keep max
+  token 1470.
+- Built with real grader: **130 train / 16 valid**, max token 1470 (train sha
+  `268f6a2555921564`, valid sha `66a95ac7ba47e093`). No iter11 training/eval yet;
+  next fresh train = 130 × 12 = 1560 iters.

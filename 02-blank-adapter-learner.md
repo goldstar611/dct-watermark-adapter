@@ -27,6 +27,8 @@ Routes (pick one, keep the same runtime for train and serve):
    - Freeze/save: adapter dir is standalone; optionally fuse (`mlx_lm.fuse`) into a new
      4-bit model for a single-artifact checkpoint.
    - Serve: `mlx_lm.server --model <model> --adapter-path <dir>` (OpenAI-compatible).
+     Local prompt-cache patch adds `--prompt-cache-two-tier` (alias
+     `--prompt-cache-system-only`); see `README.md` for KV-quantization and memory flags.
 2. **llama.cpp (GGUF Q4/MXFP4, any CPU)**
    - Train: `llama-finetune` / `llama.cpp` LoRA training over a quantized GGUF; CPU-only,
      slow, limited context and LoRA setup; produces a GGUF LoRA adapter.

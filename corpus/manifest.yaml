@@ -168,6 +168,11 @@ sections:
   - watermark_dct/cli_debugs/33_message_over_capacity_truncated.md
   - watermark_dct/cli_debugs/34_wrong_key_corrupt_header.md
   - watermark_dct/cli_debugs/35_typeerror_0d_array_from_3d_block.md
+  - watermark_dct/cli_debugs/36_bytes_to_uint8_slice_assignment.md
+  - watermark_dct/cli_debugs/37_header_broadcast_wrong_length.md
+  - watermark_dct/cli_debugs/38_dct_imported_but_spatial_overwrite.md
+  - watermark_dct/cli_debugs/39_float_dc_bitwise_typeerror.md
+  - watermark_dct/cli_debugs/40_single_dc_folds_message.md
 - name: cli_rules
   domain: watermark_dct
   kind: markdown_pair

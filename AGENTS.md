@@ -129,9 +129,9 @@ python watermark.py extract --input OUT.png [--key INT]
 
 ## Layout
 
-- `data/train.jsonl`, `data/valid.jsonl` — current working corpus v10 (125 train / 16
-  valid, max 1470 tokens, train sha `ecb56dd4730ac70a`, valid sha `66a95ac7ba47e093`;
-  iter8 trained on v8 snapshot in `runs/20261229-155950/corpus/`)
+- `data/train.jsonl`, `data/valid.jsonl` — current working corpus v11 (130 train / 16
+  valid, max 1470 tokens, train sha `268f6a2555921564`, valid sha `66a95ac7ba47e093`;
+  iter10 trained on v10 snapshot in `runs/20261229-193536/corpus/`)
 - `eval/tasks.py` — `TASKS` (base), `VARIANTS`, `CLI_TASKS`, `EXTENDED_TASKS` (cli longer-message), `SUITES`, `SUITE_INFO`, prompts
 - `eval/harness.py` — `grade_task` (function API), `grade_cli_task` (CLI), PSNR/BER, images
 - `eval/worker.py` — isolated subprocess runner for function API
@@ -147,6 +147,9 @@ python watermark.py extract --input OUT.png [--key INT]
   `--tag`, `--only`, `--candidate`, `--max-tokens 4096`)
 - `scripts/runlog.py`, `scripts/dashboard.py`, `scripts/make_report.py`
 - `static/dashboard.html`, `static/report.html`
+- `patches/mlx_lm_system_prompt_cache.patch` — local `mlx_lm.server` prompt-cache patch;
+  adds patch-specific `--prompt-cache-two-tier` flag (alias `--prompt-cache-system-only`)
+  for pinned system prompts plus evictable regular prompt caches; reapply after `uv sync`
 - `runs/<run-id>/` live state, its `corpus/` snapshots, `tasks/` candidates, `work/` grader
   files (git-ignored); `logs/` background logs (git-ignored)
 - `lora/`, `models/` (git-ignored)
@@ -159,13 +162,18 @@ python -m mlx_lm.lora ...                 # wrapped by scripts/train_lora.py
 # dashboard
 nohup uv run python scripts/dashboard.py --port 8765 > logs/dashboard.log 2>&1 &
 # restart dashboard after editing scripts/dashboard.py (static/*.html needs no restart)
-# OpenAI-compatible server (known-good full-precision KV; see README)
-# 4G budget covers stored+active; ~29k-token prompts (~4.2G) need ~9-10G or compaction
+# OpenAI-compatible server (patched two-tier prompt cache + 8-bit KV; see README)
+# Reapply patch after uv sync: patch -p1 -d .venv/lib/python3.12/site-packages < patches/mlx_lm_system_prompt_cache.patch
+# --prompt-cache-two-tier is patch-specific (alias --prompt-cache-system-only):
+#   tier 1 pins system prompts forever (ignores bytes budget), tier 2 regular prompts
+#   evict under --prompt-cache-size/--prompt-cache-bytes; forces sequential requests.
+# Do not use --kv-bits 4; 8-bit uses --kv-bits 8 --kv-group-size 64 --quantized-kv-start 5000.
 nohup uv run mlx_lm.server --model ./models/Qwen3-4B-Instruct-2507-4bit \
-  --adapter-path lora/iter7 --host 127.0.0.1 --port 8080 \
-  --prompt-cache-size 4 --prompt-cache-bytes 4G \
+  --adapter-path lora/iter10 --host 127.0.0.1 --port 8080 \
+  --prompt-cache-size 4 --prompt-cache-bytes 2G --prompt-cache-two-tier \
+  --kv-bits 8 --kv-group-size 64 --quantized-kv-start 5000 \
   --prompt-concurrency 1 --decode-concurrency 1 --prefill-step-size 512 \
-  > logs/server-iter7.log 2>&1 &
+  > logs/server-iter10.log 2>&1 &
 # train (fresh adapter, detached)
 nohup uv run python scripts/train_lora.py --tag iter3 --iters 528 \
   --adapter-path lora/iter3 > logs/train-iter3.log 2>&1 &
@@ -235,6 +243,11 @@ uv run python scripts/make_report.py
   (`172415`) = **26/28**. Failures were PSNR margins only at DELTA=30:
   `dct-clean-quality` PSNR 40.64 < 42, `var-24b-quality` PSNR 40.89 < 41 (both exact).
   Report regenerated for 32 runs through iter8.
+- iter10 (1500 iters, 6585 s, corpus v10 125/16, adapter `lora/iter10`, run
+  `runs/20261229-193536`): base 8/8 (`213848`), variants 12/13 (`214120`), cli 6/6
+  (`214522`), extended 1/1 (`214815`) = **27/28**. `dct-clean-quality` now passes
+  (DELTA=24, PSNR 42.75); remaining failure `var-24b-quality` PSNR 40.89 < 41 with
+  DELTA=30 (exact). Final val loss 0.442. Report regenerated for 36 runs through iter10.
 - Working corpus v9 (**108/14**, train sha `f47618dbf01bfc4b`, valid sha
   `90f0b6f07f8ba899`): expanded after iter8 with 8 full modules, new 2-bit/2-coef template
   + 3 modules, 3 CLI full, 4 skills, 2 rules; all full/CLI modules pass real grader; max
@@ -251,10 +264,18 @@ uv run python scripts/make_report.py
   same input/output path, silent over-capacity truncation, corrupt header/wrong key) with
   `CLI_RULES` diagnostics #21-#26. Mode-preservation guidance updated in `cli_skills/03`,
   `skills/17`, `cli_rules/00`; all full/CLI modules pass real grader; max token 1470.
-  Next fresh iter10 = 125 × 12 = 1500 iters. Added `CLI_DEBUGS[35]` for
+  Trained/evaluated as iter10 (see above). Added `CLI_DEBUGS[35]` for
   `TypeError: only 0-dimensional arrays...` from `int(dct_block[0,0])` on RGB `(8,8,3)`
   blocks; fix 2D luma before DCT, don't remove `int(message_bytes[0])`; diagnostic #27.
   Shortened diagnostics #10/#24-#27 to keep max token 1470.
+- Working corpus v11 (**130/16**, train sha `268f6a2555921564`, valid sha
+  `66a95ac7ba47e093`): added post-iter10 manual-failure entries `CLI_DEBUGS[36-40]`
+  (bytes assigned to uint8 slice -> np.frombuffer; 2-byte header scalar broadcast and
+  total-vs-payload length; DCT imported but blocks modified/overwritten spatially;
+  float DC floor-div/bitwise TypeError -> cast int(np.rint(...)); single-DC modulo
+  folding destroys message -> real bit/QIM spread), plus `CLI_RULES` diagnostic #28
+  and updated #14; trimmed diagnostics to keep max token 1470. Not trained yet;
+  next fresh train = 130 × 12 = 1560 iters.
 - Corpus v8 (trained, 92/10, train sha `5e04ab4734e7e897`, valid sha
   `6aacd698f37eab00`): iter7 manual failures curated and then optimized by a sub-agent audit.
   Failures: `CLI_DEBUGS[13]` `np.fft.dctn` AttributeError; `[14]` constant `[1,1]` +
